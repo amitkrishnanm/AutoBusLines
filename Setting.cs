@@ -194,49 +194,4 @@ namespace AutoBusLines
             TargetStopSpacing = 200;
         }
     }
-
-    public class LocaleEN : IDictionarySource
-    {
-        private readonly Setting m_Setting;
-
-        public LocaleEN(Setting setting)
-        {
-            m_Setting = setting;
-        }
-
-        public IEnumerable<KeyValuePair<string, string>> ReadEntries(IList<IDictionaryEntryError> errors, Dictionary<string, int> indexCounts)
-        {
-            return new Dictionary<string, string>
-            {
-                { m_Setting.GetSettingsLocaleID(), "Auto Bus Lines" },
-                { m_Setting.GetOptionTabLocaleID(Setting.kSection), "General" },
-                { m_Setting.GetOptionGroupLocaleID(Setting.kHowToUseGroup), "How To Use" },
-                { m_Setting.GetOptionGroupLocaleID(Setting.kVersionGroup), "Information" },
-
-                // How to Use
-                { m_Setting.GetOptionLabelLocaleID(nameof(Setting.HowToUse)),
-                    "1. BUILD A DEPOT OR TERMINAL:\n" +
-                    "   Place at least one Bus Depot or Passenger Bus Terminal in your city so buses have an operational base.\n\n" +
-                    "2. OPEN THE TRANSIT PLANNER:\n" +
-                    "   Click the hexagonal Chirper icon (Universal Mod Menu) in the bottom-right corner of the screen and select the Auto Bus Lines bus icon.\n\n" +
-                    "3. CONFIGURE NETWORK PREFERENCES:\n" +
-                    "   In the Settings tab, customize stop spacing (Balanced, Dense, Ultra, Low, or Custom), select your preferred bus stop shelter/sign model, and adjust route sizes.\n\n" +
-                    "4. PREVIEW & INSPECT ROUTES:\n" +
-                    "   Click 'Generate Plan' or 'New Alternative' to generate a route proposal. The plan shows live route lines on the map. You can toggle off individual stops or entire routes, and click stops to focus the camera.\n\n" +
-                    "5. BUILD TRANSIT LINES:\n" +
-                    "   Click 'Build Selected Routes' to construct the active transit network in your city!\n\n" +
-                    "6. MAINTENANCE & REPAIRS:\n" +
-                    "   If you alter roads or bulldoze intersections, open the Settings tab and click 'Repair Broken Bus Lines' to re-path routes, or 'Delete All Lines & Stops' (warning: deletes ALL bus lines and roadside stops city-wide, including manually created lines) to start fresh."
-                },
-
-                // Version
-                { m_Setting.GetOptionLabelLocaleID(nameof(Setting.ModVersion)), "Version" },
-                { m_Setting.GetOptionDescLocaleID(nameof(Setting.ModVersion)), "Current installed release version of the Auto Bus Lines mod." },
-            };
-        }
-
-        public void Unload()
-        {
-        }
-    }
 }

@@ -697,7 +697,7 @@ namespace AutoBusLines
                 float stopProgress = (float)_currentVirtualStopIndex / math.max(1, _totalVirtualStopsToCreate);
                 float overallProgress = stopProgress * 0.60f;
                 int pct = (int)math.round(stopProgress * 100f);
-                AutoBusLinesUISystem.Instance?.SetBuildProgress(overallProgress, "building", $"Creating bus stop {_currentVirtualStopIndex} / {_totalVirtualStopsToCreate} ({pct}%)...");
+                AutoBusLinesUISystem.Instance?.SetBuildProgress(overallProgress, "building", L10n.Status("CreatingStop", "Creating bus stop {0} / {1} ({2}%)...", _currentVirtualStopIndex, _totalVirtualStopsToCreate, pct));
 
                 if (_currentVirtualStopIndex < _pendingVirtualStops.Count)
                     return;
@@ -763,7 +763,7 @@ namespace AutoBusLines
 
                 _generationStage = GenerationStage.WaitingForStopIndexing;
                 _waitFrameCounter = 0;
-                AutoBusLinesUISystem.Instance?.SetBuildProgress(0.60f, "building", "Indexing bus stops and road geometry...");
+                AutoBusLinesUISystem.Instance?.SetBuildProgress(0.60f, "building", L10n.Status("Indexing", "Indexing bus stops and road geometry..."));
                 return;
             }
 
@@ -772,7 +772,7 @@ namespace AutoBusLines
             {
                 _waitFrameCounter++;
                 float indexProgress = 0.60f + 0.10f * math.clamp(_waitFrameCounter / (float)INDEXING_DELAY_FRAMES, 0f, 1f);
-                AutoBusLinesUISystem.Instance?.SetBuildProgress(indexProgress, "building", "Indexing bus stops and road geometry...");
+                AutoBusLinesUISystem.Instance?.SetBuildProgress(indexProgress, "building", L10n.Status("Indexing", "Indexing bus stops and road geometry..."));
 
                 if (_waitFrameCounter >= INDEXING_DELAY_FRAMES)
                 {
@@ -814,7 +814,7 @@ namespace AutoBusLines
                     float routeProgress = (float)_currentTourIndex / math.max(1, _plannedTours.Count);
                     float overallProgress = 0.70f + routeProgress * 0.25f;
                     int pct = (int)math.round(routeProgress * 100f);
-                    AutoBusLinesUISystem.Instance?.SetBuildProgress(overallProgress, "building", $"Building bus line {_currentTourIndex} / {_plannedTours.Count} ({pct}%)...");
+                    AutoBusLinesUISystem.Instance?.SetBuildProgress(overallProgress, "building", L10n.Status("BuildingLine", "Building bus line {0} / {1} ({2}%)...", _currentTourIndex, _plannedTours.Count, pct));
                     return; // Yield to next frame: 1 line per frame gives pathfinding and engine route creation full time to settle
                 }
 
@@ -823,7 +823,7 @@ namespace AutoBusLines
                 _settlingWaitCounter = 0;
                 _settlingPass = 0;
                 _settlingPendingWaitPasses = 0;
-                AutoBusLinesUISystem.Instance?.SetBuildProgress(0.95f, "building", "Verifying route pathfinding and road connections...");
+                AutoBusLinesUISystem.Instance?.SetBuildProgress(0.95f, "building", L10n.Status("Verifying", "Verifying route pathfinding and road connections..."));
                 log.Info($"Stage 3 Complete: {_createdLineCount} bus lines created. Transitioning to Stage 4 (Settling & Path Verification) for {_createdRouteEntities.Count} routes...");
                 return;
             }
@@ -897,7 +897,7 @@ namespace AutoBusLines
                     }
 
                     AutoBusLinesUISystem.Instance?.SetBuildProgress(0.95f + 0.01f * math.min(3, _settlingPass), "building",
-                        $"Waiting for pathfinding ({pendingSegments} segments pending)...");
+                        L10n.Status("WaitingPathfinding", "Waiting for pathfinding ({0} segments pending)...", pendingSegments));
                     return;
                 }
 
@@ -997,7 +997,7 @@ namespace AutoBusLines
                     ResetRouteSegmentsForPathfinding(brokenSegmentsToReset, routesWithBrokenSegments);
 
                     float settleProgress = 0.95f + 0.01f * _settlingPass;
-                    AutoBusLinesUISystem.Instance?.SetBuildProgress(settleProgress, "building", $"Resolving route pathfinding (pass {_settlingPass}/3, {totalBrokenSegments} segments remaining)...");
+                    AutoBusLinesUISystem.Instance?.SetBuildProgress(settleProgress, "building", L10n.Status("ResolvingPathfinding", "Resolving route pathfinding (pass {0}/3, {1} segments remaining)...", _settlingPass, totalBrokenSegments));
                     return; // Wait for re-enqueued pathfinds to settle before the next pass
                 }
 
@@ -1012,8 +1012,8 @@ namespace AutoBusLines
                 _plannedTours.Clear();
                 _createdRouteEntities.Clear();
 
-                AutoBusLinesUISystem.Instance?.SetBuildProgress(1f, "idle", $"Successfully built {lineCount} bus lines with {_totalStopsPlaced} stops!");
-                AutoBusLinesUISystem.Instance?.UpdatePlan(null, 0, $"Successfully built {lineCount} bus lines with {_totalStopsPlaced} stops!");
+                AutoBusLinesUISystem.Instance?.SetBuildProgress(1f, "idle", L10n.Status("BuiltLines", "Successfully built {0} bus lines with {1} stops!", lineCount, _totalStopsPlaced));
+                AutoBusLinesUISystem.Instance?.UpdatePlan(null, 0, L10n.Status("BuiltLines", "Successfully built {0} bus lines with {1} stops!", lineCount, _totalStopsPlaced));
                 return;
             }
 
@@ -1033,8 +1033,8 @@ namespace AutoBusLines
                 _currentPlanSeed = 0;
                 _plannedTours.Clear();
                 _plannedTourColors.Clear();
-                AutoBusLinesUISystem.Instance?.SetBuildProgress(0f, "idle", "Plan discarded.");
-                AutoBusLinesUISystem.Instance?.UpdatePlan(null, 0, "Plan discarded.");
+                AutoBusLinesUISystem.Instance?.SetBuildProgress(0f, "idle", L10n.Status("PlanDiscarded", "Plan discarded."));
+                AutoBusLinesUISystem.Instance?.UpdatePlan(null, 0, L10n.Status("PlanDiscarded", "Plan discarded."));
                 return;
             }
 
@@ -1086,7 +1086,7 @@ namespace AutoBusLines
             };
             _generationStage = GenerationStage.PlanningSetup;
             string phaseStatus = planOnly ? "planning" : "building";
-            AutoBusLinesUISystem.Instance?.SetBuildProgress(0.08f, phaseStatus, "Analyzing road network and depot connections...");
+            AutoBusLinesUISystem.Instance?.SetBuildProgress(0.08f, phaseStatus, L10n.Status("AnalyzingDepots", "Analyzing road network and depot connections..."));
         }
 
         /// <summary>
@@ -1144,7 +1144,7 @@ namespace AutoBusLines
                 _planningSession = null;
                 _hasRun = true;
                 _isManualRequest = false;
-                AutoBusLinesUISystem.Instance?.SetBuildProgress(0f, "idle", "No Bus Depot or Bus Station found! Please build at least one Bus Depot or Bus Station first.");
+                AutoBusLinesUISystem.Instance?.SetBuildProgress(0f, "idle", L10n.Status("NoDepot", "No Bus Depot or Bus Station found! Please build at least one Bus Depot or Bus Station first."));
                 return;
             }
 
@@ -1155,7 +1155,7 @@ namespace AutoBusLines
                 _planningSession = null;
                 _hasRun = true;
                 _isManualRequest = false;
-                AutoBusLinesUISystem.Instance?.SetBuildProgress(0f, "idle", "No municipal paved roads found in city.");
+                AutoBusLinesUISystem.Instance?.SetBuildProgress(0f, "idle", L10n.Status("NoRoads", "No municipal paved roads found in city."));
                 return;
             }
 
@@ -1166,7 +1166,7 @@ namespace AutoBusLines
                 _planningSession = null;
                 _hasRun = true;
                 _isManualRequest = false;
-                AutoBusLinesUISystem.Instance?.SetBuildProgress(0f, "idle", "Could not connect city roads to available transit depots.");
+                AutoBusLinesUISystem.Instance?.SetBuildProgress(0f, "idle", L10n.Status("NoDepotConnection", "Could not connect city roads to available transit depots."));
                 return;
             }
 
@@ -1179,7 +1179,7 @@ namespace AutoBusLines
                 _planningSession = null;
                 _hasRun = true;
                 _isManualRequest = false;
-                AutoBusLinesUISystem.Instance?.SetBuildProgress(0f, "idle", "Error: No bus stop prefabs found.");
+                AutoBusLinesUISystem.Instance?.SetBuildProgress(0f, "idle", L10n.Status("ErrNoStopPrefab", "Error: No bus stop prefabs found."));
                 return;
             }
 
@@ -1190,7 +1190,7 @@ namespace AutoBusLines
                 _planningSession = null;
                 _hasRun = true;
                 _isManualRequest = false;
-                AutoBusLinesUISystem.Instance?.SetBuildProgress(0f, "idle", "Error: Bus line prefab not found.");
+                AutoBusLinesUISystem.Instance?.SetBuildProgress(0f, "idle", L10n.Status("ErrNoLinePrefab", "Error: Bus line prefab not found."));
                 return;
             }
 
@@ -1287,8 +1287,8 @@ namespace AutoBusLines
 
             state.DistrictFilter = FindDistrictEntity(TargetDistrictId);
             state.DistrictName = state.DistrictFilter != Entity.Null
-                ? (_nameSystem?.GetRenderedLabelName(state.DistrictFilter) ?? $"District {state.DistrictFilter.Index}")
-                : "All City";
+                ? (_nameSystem?.GetRenderedLabelName(state.DistrictFilter) ?? L10n.Status("DistrictFallback", "District {0}", state.DistrictFilter.Index))
+                : L10n.Status("AllCity", "All City");
             if (state.DistrictFilter != Entity.Null)
             {
                 log.Info($"[ExecuteGeneration] Scoping transit network generation to District: '{state.DistrictName}' (Entity {state.DistrictFilter.Index})");
@@ -1296,7 +1296,7 @@ namespace AutoBusLines
 
             state.CurrentSpanIndex = 0;
             _generationStage = GenerationStage.PlanningStops;
-            AutoBusLinesUISystem.Instance?.SetBuildProgress(0.25f, phaseStatus, $"Calculating transit corridors & stop locations (0 / {state.BlockSpans.Count} spans)...");
+            AutoBusLinesUISystem.Instance?.SetBuildProgress(0.25f, phaseStatus, L10n.Status("CalculatingCorridors", "Calculating transit corridors & stop locations (0 / {0} spans)...", state.BlockSpans.Count));
         }
 
         private void StepPlanningStops()
@@ -1381,7 +1381,7 @@ namespace AutoBusLines
                     AutoBusLinesUISystem.Instance?.SetBuildProgress(
                         0.25f + 0.30f * frac,
                         phaseStatus,
-                        $"Evaluating road spans & placing bus stops ({state.CurrentSpanIndex} / {state.BlockSpans.Count})...");
+                        L10n.Status("EvaluatingSpans", "Evaluating road spans & placing bus stops ({0} / {1})...", state.CurrentSpanIndex, state.BlockSpans.Count));
                     return;
                 }
             }
@@ -1415,14 +1415,14 @@ namespace AutoBusLines
                 _hasRun = true;
                 _isManualRequest = false;
                 string statusMsg = (state.DistrictFilter != Entity.Null)
-                    ? $"All stops in '{state.DistrictName}' are already covered by active bus lines."
-                    : $"City transit network is already fully covered by {activeBusLinesInCity} active bus lines ({state.AlreadyCoveredStops.Count} stops served). Use 'Delete All' if you wish to redesign from scratch.";
+                    ? L10n.Status("DistrictCovered", "All stops in '{0}' are already covered by active bus lines.", state.DistrictName)
+                    : L10n.Status("CityCovered", "City transit network is already fully covered by {0} active bus lines ({1} stops served). Use 'Delete All' if you wish to redesign from scratch.", activeBusLinesInCity, state.AlreadyCoveredStops.Count);
                 AutoBusLinesUISystem.Instance?.SetBuildProgress(1f, "idle", statusMsg);
                 return;
             }
 
             _generationStage = GenerationStage.PlanningHubs;
-            AutoBusLinesUISystem.Instance?.SetBuildProgress(0.58f, phaseStatus, "Building transit graph & planning station hub loops...");
+            AutoBusLinesUISystem.Instance?.SetBuildProgress(0.58f, phaseStatus, L10n.Status("PlanningHubs", "Building transit graph & planning station hub loops..."));
         }
 
         private void StepPlanningHubs()
@@ -1441,7 +1441,7 @@ namespace AutoBusLines
 
             _generationStage = GenerationStage.PlanningCorridors;
             string phaseStatus = state.PlanOnly ? "planning" : "building";
-            AutoBusLinesUISystem.Instance?.SetBuildProgress(0.72f, phaseStatus, "Calculating arterial transit corridors...");
+            AutoBusLinesUISystem.Instance?.SetBuildProgress(0.72f, phaseStatus, L10n.Status("PlanningArterial", "Calculating arterial transit corridors..."));
         }
 
         private void StepPlanningCorridors()
@@ -1456,7 +1456,7 @@ namespace AutoBusLines
             PlanCorridorsPhase(state.PlanCtx);
             _generationStage = GenerationStage.PlanningFinish;
             string phaseStatus = state.PlanOnly ? "planning" : "building";
-            AutoBusLinesUISystem.Instance?.SetBuildProgress(0.86f, phaseStatus, "Planning neighborhood feeder loops & validating paths...");
+            AutoBusLinesUISystem.Instance?.SetBuildProgress(0.86f, phaseStatus, L10n.Status("PlanningFeeders", "Planning neighborhood feeder loops & validating paths..."));
         }
 
         private void StepPlanningFinish()
@@ -1528,20 +1528,20 @@ namespace AutoBusLines
                 if (allGlobalStops.Count < ABSOLUTE_MIN_STOPS)
                 {
                     msg = districtFilter != Entity.Null
-                        ? $"District '{districtName}' contains only {allGlobalStops.Count} bus stops (minimum {ABSOLUTE_MIN_STOPS} required to form a bus route)."
-                        : $"Only {allGlobalStops.Count} bus stops could be placed across the city (minimum {ABSOLUTE_MIN_STOPS} required).";
+                        ? L10n.Status("DistrictTooFewStops", "District '{0}' contains only {1} bus stops (minimum {2} required to form a bus route).", districtName, allGlobalStops.Count, ABSOLUTE_MIN_STOPS)
+                        : L10n.Status("CityTooFewStops", "Only {0} bus stops could be placed across the city (minimum {1} required).", allGlobalStops.Count, ABSOLUTE_MIN_STOPS);
                 }
                 else if (activeBusLinesInCity > 0 && unservedStopCount == 0)
                 {
                     msg = districtFilter != Entity.Null
-                        ? $"All stops in District '{districtName}' are already served by active bus lines."
-                        : $"All road corridors and stops are already covered by {activeBusLinesInCity} active bus lines.";
+                        ? L10n.Status("DistrictServed", "All stops in District '{0}' are already served by active bus lines.", districtName)
+                        : L10n.Status("CityServed", "All road corridors and stops are already covered by {0} active bus lines.", activeBusLinesInCity);
                 }
                 else
                 {
                     msg = districtFilter != Entity.Null
-                        ? $"No valid bus loops could be closed within District '{districtName}'. Try including adjacent roads or placing more stops."
-                        : "No valid bus tours could be formed from the road network.";
+                        ? L10n.Status("DistrictNoLoops", "No valid bus loops could be closed within District '{0}'. Try including adjacent roads or placing more stops.", districtName)
+                        : L10n.Status("CityNoTours", "No valid bus tours could be formed from the road network.");
                 }
                 AutoBusLinesUISystem.Instance?.SetPlanStatus("idle", msg);
                 return;
@@ -1566,7 +1566,7 @@ namespace AutoBusLines
                     var routeData = new PlannedRoute
                     {
                         Id = lineNumber,
-                        Name = $"Line {lineNumber}",
+                        Name = L10n.Status("LineName", "Line {0}", lineNumber),
                         Color = hexColor,
                         LengthKm = (float)Math.Round(routeDistKm, 1),
                         Enabled = true
@@ -1581,7 +1581,7 @@ namespace AutoBusLines
                         var st = tour[s];
                         if (!st.IsStationBay)
                         {
-                            string street = GetRoadStreetName(st.RoadEntity) ?? "Road";
+                            string street = GetRoadStreetName(st.RoadEntity) ?? L10n.Status("RoadFallback", "Road");
                             stopStreetNames[s] = street;
                             streetCounts[street] = streetCounts.TryGetValue(street, out int c) ? c + 1 : 1;
                         }
@@ -1601,12 +1601,12 @@ namespace AutoBusLines
                         }
                         else
                         {
-                            string street = stopStreetNames[s] ?? "Road";
+                            string street = stopStreetNames[s] ?? L10n.Status("RoadFallback", "Road");
                             int totalOnStreet = streetCounts[street];
                             int currentIndex = streetIndices.TryGetValue(street, out int cur) ? cur + 1 : 1;
                             streetIndices[street] = currentIndex;
 
-                            string prefix = st.IsPreExisting ? "Stop" : "New Stop";
+                            string prefix = st.IsPreExisting ? L10n.Status("StopPrefix", "Stop") : L10n.Status("NewStopPrefix", "New Stop");
                             if (totalOnStreet > 1)
                             {
                                 stopDesc = $"{prefix} {street} {currentIndex}";
@@ -1666,7 +1666,7 @@ namespace AutoBusLines
             _totalStopsActive = servedStopEntities.Count;
             _generationStage = GenerationStage.WaitingForStopIndexing;
             _waitFrameCounter = 0;
-            AutoBusLinesUISystem.Instance?.SetBuildProgress(0.60f, "building", "Indexing bus stops and road geometry...");
+            AutoBusLinesUISystem.Instance?.SetBuildProgress(0.60f, "building", L10n.Status("Indexing", "Indexing bus stops and road geometry..."));
 
             log.Info($"Stage 1 Complete: Placed {_totalStopsPlaced} roadside bus stops and planned {_plannedTours.Count} bus lines. Yielding {INDEXING_DELAY_FRAMES} simulation frames for spatial quadtrees and net indexing to settle before drawing routes...");
             return;

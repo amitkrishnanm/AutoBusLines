@@ -113,6 +113,11 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<!--Translations: one JSON file per game locale id (en-US.json, zh-HANS.json, ...)-->
+		<EmbeddedResource Include="l10n\*.json" LogicalName="AutoBusLines.l10n.%(Filename)%(Extension)" />
+	</ItemGroup>
+
+	<ItemGroup>
 		<None Include="$(ModPropsFile)" Link="Properties\Mod.props" />
 		<None Include="$(ModTargetsFile)" Link="Properties\Mod.targets" />
 	</ItemGroup>

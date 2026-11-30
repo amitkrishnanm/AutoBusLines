@@ -2,6 +2,7 @@ import React from "react";
 import { bindValue, trigger, useValue } from "cs2/api";
 import { Button, Tooltip, Portal } from "cs2/ui";
 import { PlanPanel } from "./PlanPanel";
+import { useT } from "./l10n";
 import styles from "./AutoBusLinesMenu.module.scss";
 
 const panelVisibleBinding = bindValue<boolean>("autoBusLines", "panelVisible", false);
@@ -9,6 +10,7 @@ const planStatusBinding = bindValue<string>("autoBusLines", "planStatus", "idle"
 const planJsonBinding = bindValue<string>("autoBusLines", "planJson", "[]");
 
 export const AutoBusLinesMenuButton: React.FC = () => {
+    const t = useT();
     const panelVisible = useValue(panelVisibleBinding);
     const planStatus = useValue(planStatusBinding);
     const planJson = useValue(planJsonBinding);
@@ -31,7 +33,7 @@ export const AutoBusLinesMenuButton: React.FC = () => {
 
     return (
         <div className={styles.container}>
-            <Tooltip tooltip="Auto Bus Lines — Plan Mode">
+            <Tooltip tooltip={t("MenuTooltip", "Auto Bus Lines — Plan Mode")}>
                 <Button
                     variant="floating"
                     src="Media/Game/Icons/Bus.svg"

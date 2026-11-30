@@ -282,7 +282,7 @@ namespace AutoBusLines
             if (generator != null)
             {
                 generator.TargetDistrictId = m_SelectedDistrict.value;
-                SetBuildProgress(0.05f, "planning", "Analyzing road network and calculating transit corridors...");
+                SetBuildProgress(0.05f, "planning", L10n.Status("PlanningCorridors", "Analyzing road network and calculating transit corridors..."));
                 m_PlanSeed.Update(0);
                 generator.RequestPlan(0);
             }
@@ -299,7 +299,7 @@ namespace AutoBusLines
                 generator.TargetDistrictId = m_SelectedDistrict.value;
                 int nextSeed = m_PlanSeed.value + 1;
                 m_PlanSeed.Update(nextSeed);
-                SetBuildProgress(0.05f, "planning", $"Calculating alternative transit network (Variant #{nextSeed + 1})...");
+                SetBuildProgress(0.05f, "planning", L10n.Status("PlanningVariant", "Calculating alternative transit network (Variant #{0})...", nextSeed + 1));
                 generator.RequestPlan(nextSeed);
             }
         }
@@ -316,7 +316,7 @@ namespace AutoBusLines
             }
             m_PlanSeed.Update(0);
             m_PlanJson.Update("[]");
-            SetPlanStatus("idle", "Transit plan discarded. No lines or stops were placed.");
+            SetPlanStatus("idle", L10n.Status("PlanDiscardedNone", "Transit plan discarded. No lines or stops were placed."));
         }
 
         private void OnBuildSelected()
@@ -327,7 +327,7 @@ namespace AutoBusLines
             var generator = World.GetExistingSystemManaged<BusLineGenerator>();
             if (generator != null)
             {
-                SetPlanStatus("building", "Instantiating bus stops and building selected transit lines...");
+                SetPlanStatus("building", L10n.Status("BuildingSelected", "Instantiating bus stops and building selected transit lines..."));
                 generator.RequestBuildSelectedPlan();
             }
         }
@@ -563,7 +563,7 @@ namespace AutoBusLines
         public void UpdateDistrictsList()
         {
             var list = new List<object>();
-            list.Add(new { id = 0, name = "All City" });
+            list.Add(new { id = 0, name = L10n.Status("AllCity", "All City") });
 
             if (!m_DistrictQuery.IsEmptyIgnoreFilter)
             {
@@ -576,7 +576,7 @@ namespace AutoBusLines
                     string dName = nameSystem?.GetRenderedLabelName(e);
                     if (string.IsNullOrWhiteSpace(dName))
                     {
-                        dName = $"District {e.Index}";
+                        dName = L10n.Status("DistrictFallback", "District {0}", e.Index);
                     }
                     list.Add(new { id = e.Index, name = dName });
                 }
@@ -610,9 +610,9 @@ namespace AutoBusLines
             StopDensityMode density = s?.StopDensity ?? StopDensityMode.Balanced;
             int spacing = s?.TargetStopSpacing ?? 200;
 
-            m_StopsOnlyStatus?.Update("Analyzing road spans and placing roadside bus stops...");
+            m_StopsOnlyStatus?.Update(L10n.Status("PlacingStops", "Analyzing road spans and placing roadside bus stops..."));
             var result = generator.PlaceStopsOnly(districtEntity, stopModel, density, spacing);
-            string msg = $"Successfully placed {result.placed} bus stops in {result.districtName}! ({result.reused} pre-existing stops preserved)";
+            string msg = L10n.Status("PlacedStops", "Successfully placed {0} bus stops in {1}! ({2} pre-existing stops preserved)", result.placed, result.districtName, result.reused);
             m_StopsOnlyStatus?.Update(msg);
             log.Info(msg);
         }
@@ -625,9 +625,9 @@ namespace AutoBusLines
             int distId = m_SelectedDistrict.value;
             Entity districtEntity = generator.FindDistrictEntity(distId);
 
-            m_StopsOnlyStatus?.Update("Scanning for unused bus stops...");
+            m_StopsOnlyStatus?.Update(L10n.Status("ScanningUnused", "Scanning for unused bus stops..."));
             var result = generator.ClearUnusedStops(districtEntity);
-            string msg = $"Removed {result.deletedCount} unused roadside bus stops in {result.districtName}.";
+            string msg = L10n.Status("RemovedUnused", "Removed {0} unused roadside bus stops in {1}.", result.deletedCount, result.districtName);
             m_StopsOnlyStatus?.Update(msg);
             log.Info(msg);
         }

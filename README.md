@@ -20,6 +20,12 @@ Auto Bus Lines automatically designs and constructs complete, functional bus tra
 
 ---
 
+## Localization
+
+All UI, settings and status text is loaded from `l10n/<locale>.json` (embedded in the DLL). Included languages: English (`en-US`) and Simplified Chinese (`zh-HANS`).
+To add a language, copy `l10n/en-US.json` to a file named after the game's locale id (for example `de-DE.json`), translate the values, and rebuild. Keep `{0}`, `{1}`… placeholders intact.
+---
+
 ## Features
 
 ### 🗂️ 3-Tab Architecture
