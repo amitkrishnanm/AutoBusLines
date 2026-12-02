@@ -21,7 +21,7 @@ namespace AutoBusLines
             // Load mod settings and register About, Version, and How to Use in Options -> Mod Settings
             setting = new Setting(this);
             setting.RegisterInOptionsUI();
-            GameManager.instance.localizationManager.AddSource("en-US", new LocaleEN(setting));
+            ModLocalization.RegisterAll(setting);
             AssetDatabase.global.LoadSettings(nameof(AutoBusLines), setting, new Setting(this));
 
             // Register all AutoBusLines systems in dependency order

@@ -585,8 +585,8 @@ namespace AutoBusLines
             if (depotFinder != null)
                 depotFinder.Reset();
 
-            AutoBusLinesUISystem.Instance?.UpdatePlan(null, 0, "All bus lines and stops removed.");
-            AutoBusLinesUISystem.Instance?.SetPlanStatus("idle", "All bus lines and stops removed.");
+            AutoBusLinesUISystem.Instance?.UpdatePlan(null, 0, ModLocalization.Status("AllRemoved", "All bus lines and stops removed."));
+            AutoBusLinesUISystem.Instance?.SetPlanStatus("idle", ModLocalization.Status("AllRemoved", "All bus lines and stops removed."));
 
             log.Info($"Deleted {lineCount} bus lines (with {waypointCount} waypoints, {segmentCount} segments, {vehicleCount} vehicles) and {stopCount} roadside bus stops across the city.");
         }
@@ -1339,14 +1339,14 @@ namespace AutoBusLines
             if (_activePlan == null || _activePlan.Count == 0)
             {
                 log.Warn("ExecuteBuildSelectedPlan: No active transit plan to build.");
-                AutoBusLinesUISystem.Instance?.SetPlanStatus("idle", "No active transit plan to build.");
+                AutoBusLinesUISystem.Instance?.SetPlanStatus("idle", ModLocalization.Status("NoPlanToBuild", "No active transit plan to build."));
                 return;
             }
 
             if (!FindBusLinePrefab(out Entity busLinePrefabEntity, out RouteData busLineRouteData))
             {
                 log.Error("Could not find a valid Bus Line Prefab with RouteData archetypes!");
-                AutoBusLinesUISystem.Instance?.SetPlanStatus("idle", "Error: Bus line prefab not found.");
+                AutoBusLinesUISystem.Instance?.SetPlanStatus("idle", ModLocalization.Status("ErrNoLinePrefab", "Error: Bus line prefab not found."));
                 return;
             }
 
@@ -1448,7 +1448,7 @@ namespace AutoBusLines
             if (_totalVirtualStopsToCreate > 0)
             {
                 _generationStage = GenerationStage.InstantiatingStops;
-                AutoBusLinesUISystem.Instance?.SetBuildProgress(0f, "building", $"Creating bus stop 0 / {_totalVirtualStopsToCreate} (0%)...");
+                AutoBusLinesUISystem.Instance?.SetBuildProgress(0f, "building", ModLocalization.Status("CreatingStop", "Creating bus stop {0} / {1} ({2}%)...", 0, _totalVirtualStopsToCreate, 0));
                 log.Info($"Building Selected Plan: Beginning staged instantiation of {_totalVirtualStopsToCreate} bus stops across frames (Models: {FormatPlacedStopPrefabBreakdown(placedPrefabEntities)})...");
             }
             else
@@ -1496,7 +1496,7 @@ namespace AutoBusLines
                 _activePlan = null;
                 _currentPlanSeed = 0;
                 _generationStage = GenerationStage.WaitingForStopIndexing;
-                AutoBusLinesUISystem.Instance?.SetBuildProgress(0.60f, "building", "Indexing bus stops and road geometry...");
+                AutoBusLinesUISystem.Instance?.SetBuildProgress(0.60f, "building", ModLocalization.Status("Indexing", "Indexing bus stops and road geometry..."));
             }
         }
 
@@ -2390,7 +2390,7 @@ namespace AutoBusLines
                 var st = uniqueStops[s];
                 if (!st.IsStationBay)
                 {
-                    string street = GetRoadStreetName(st.RoadEntity) ?? "Road";
+                    string street = GetRoadStreetName(st.RoadEntity) ?? ModLocalization.Status("RoadFallback", "Road");
                     stopStreetNames[s] = street;
                     streetCounts[street] = streetCounts.TryGetValue(street, out int c) ? c + 1 : 1;
                 }
@@ -2402,14 +2402,14 @@ namespace AutoBusLines
                 var stop = uniqueStops[i];
                 if (!stop.IsStationBay && stop.StopEntity != Entity.Null && stop.StopEntity.Index > 0 && EntityManager.Exists(stop.StopEntity) && !EntityManager.HasComponent<Deleted>(stop.StopEntity))
                 {
-                    string street = stopStreetNames[i] ?? "Road";
+                    string street = stopStreetNames[i] ?? ModLocalization.Status("RoadFallback", "Road");
                     int totalOnStreet = streetCounts[street];
                     int currentIndex = streetIndices.TryGetValue(street, out int cur) ? cur + 1 : 1;
                     streetIndices[street] = currentIndex;
 
                     if (!EntityManager.HasComponent<Game.UI.CustomName>(stop.StopEntity))
                     {
-                        string prefix = stop.IsPreExisting ? "Stop" : "New Stop";
+                        string prefix = stop.IsPreExisting ? ModLocalization.Status("StopPrefix", "Stop") : ModLocalization.Status("NewStopPrefix", "New Stop");
                         string stopName = (totalOnStreet > 1)
                             ? $"{prefix} {street} {currentIndex}"
                             : $"{prefix} {street}";

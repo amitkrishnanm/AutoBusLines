@@ -3056,12 +3056,12 @@ namespace AutoBusLines
             StopDensityMode densityMode,
             int targetSpacing)
         {
-            string districtName = "All City";
+            string districtName = ModLocalization.Status("AllCity", "All City");
             if (districtFilter != Entity.Null && EntityManager.Exists(districtFilter))
             {
                 districtName = _nameSystem?.GetRenderedLabelName(districtFilter);
                 if (string.IsNullOrWhiteSpace(districtName))
-                    districtName = $"District {districtFilter.Index}";
+                    districtName = ModLocalization.Status("DistrictFallback", "District {0}", districtFilter.Index);
             }
 
             if (!FindBusStopPrefabs(out List<Entity> candidatePrefabs, out Entity defaultPrefab))
@@ -3236,12 +3236,12 @@ namespace AutoBusLines
 
         public (int deletedCount, string districtName) ClearUnusedStops(Entity districtFilter)
         {
-            string districtName = "All City";
+            string districtName = ModLocalization.Status("AllCity", "All City");
             if (districtFilter != Entity.Null && EntityManager.Exists(districtFilter))
             {
                 districtName = _nameSystem?.GetRenderedLabelName(districtFilter);
                 if (string.IsNullOrWhiteSpace(districtName))
-                    districtName = $"District {districtFilter.Index}";
+                    districtName = ModLocalization.Status("DistrictFallback", "District {0}", districtFilter.Index);
             }
 
             var stopQuery = GetEntityQuery(

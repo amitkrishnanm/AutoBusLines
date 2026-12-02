@@ -83,6 +83,15 @@ dotnet build    # compiles + deploys to your local CS2 Mods folder
 
 ---
 
+## Localization
+
+All UI, Mod Settings, and status text is loaded from embedded JSON files under `l10n/<locale>.json` (with `l10n/en-US.json` as the English source) and synced via **Crowdin** (`crowdin.yml`).
+
+- Supported game locale IDs: `en-US`, `de-DE`, `es-ES`, `fr-FR`, `it-IT`, `ja-JP`, `ko-KR`, `pl-PL`, `pt-BR`, `ru-RU`, `zh-HANS`, `zh-HANT`.
+- Keep `{0}`, `{1}`… formatting placeholders intact when translating strings.
+
+---
+
 ## License
 
 This project is open-source software licensed under the **GNU General Public License v3.0 (GPL-3.0)**. See the [LICENSE.md](LICENSE.md) file for details.
