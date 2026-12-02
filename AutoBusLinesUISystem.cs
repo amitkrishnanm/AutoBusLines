@@ -122,6 +122,7 @@ namespace AutoBusLines
             AddBinding(m_StopsOnlyStatus = new ValueBinding<string>(kGroup, "stopsOnlyStatus", ""));
 
             AddBinding(new TriggerBinding<int>(kGroup, "setSelectedDistrict", OnSetSelectedDistrict));
+            AddBinding(new TriggerBinding(kGroup, "refreshDistricts", UpdateDistrictsList));
             AddBinding(new TriggerBinding(kGroup, "placeStopsOnly", OnPlaceStopsOnly));
             AddBinding(new TriggerBinding(kGroup, "clearUnusedStops", OnClearUnusedStops));
 
@@ -565,6 +566,9 @@ namespace AutoBusLines
             var list = new List<object>();
             list.Add(new { id = 0, name = ModLocalization.Status("AllCity", "All City") });
 
+            var districts = new List<(int id, string name)>();
+            bool selectedStillExists = m_SelectedDistrict == null || m_SelectedDistrict.value == 0;
+
             if (!m_DistrictQuery.IsEmptyIgnoreFilter)
             {
                 using var entities = m_DistrictQuery.ToEntityArray(Allocator.Temp);
@@ -578,7 +582,27 @@ namespace AutoBusLines
                     {
                         dName = ModLocalization.Status("DistrictFallback", "District {0}", e.Index);
                     }
-                    list.Add(new { id = e.Index, name = dName });
+                    districts.Add((e.Index, dName));
+                    if (m_SelectedDistrict != null && e.Index == m_SelectedDistrict.value)
+                    {
+                        selectedStillExists = true;
+                    }
+                }
+            }
+
+            districts.Sort((a, b) => string.Compare(a.name, b.name, StringComparison.CurrentCultureIgnoreCase));
+            for (int i = 0; i < districts.Count; i++)
+            {
+                list.Add(new { id = districts[i].id, name = districts[i].name });
+            }
+
+            if (!selectedStillExists)
+            {
+                m_SelectedDistrict?.Update(0);
+                var generator = World.GetExistingSystemManaged<BusLineGenerator>();
+                if (generator != null)
+                {
+                    generator.TargetDistrictId = 0;
                 }
             }
 

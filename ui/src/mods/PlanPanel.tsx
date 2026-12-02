@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import { bindValue, trigger, useValue } from "cs2/api";
 import { Panel, Button, Icon, Scrollable, Tooltip, ConfirmationDialog, Portal } from "cs2/ui";
 import { Checkbox } from "./components/Checkbox";
@@ -226,18 +226,53 @@ interface DistrictDropdownProps {
 const DistrictDropdown: React.FC<DistrictDropdownProps> = ({ selectedId, districts, onSelect }) => {
     const t = useTranslation();
     const [isOpen, setIsOpen] = useState(false);
+    const toggleRef = useRef<HTMLButtonElement>(null);
+    const [menuPos, setMenuPos] = useState<{
+        left: number;
+        width: number;
+        maxHeight: number;
+        top?: number;
+        bottom?: number;
+    } | null>(null);
+
     const validList = Array.isArray(districts) && districts.length > 0 ? districts : [{ id: 0, name: t("District.AllCity", "All City") }];
     const current = validList.find(d => d && d.id === selectedId) || validList[0];
+
+    const handleToggle = (e: React.MouseEvent) => {
+        e.stopPropagation();
+        if (isOpen) {
+            setIsOpen(false);
+            return;
+        }
+
+        trigger("autoBusLines", "refreshDistricts");
+
+        const rect = toggleRef.current?.getBoundingClientRect();
+        if (rect) {
+            const spaceBelow = window.innerHeight - rect.bottom - 12;
+            const spaceAbove = rect.top - 12;
+            const openDown = spaceBelow >= 160 || spaceBelow >= spaceAbove;
+            const maxHeight = Math.min(260, Math.max(100, openDown ? spaceBelow : spaceAbove));
+
+            setMenuPos({
+                left: rect.left,
+                width: Math.max(rect.width, 170),
+                maxHeight,
+                ...(openDown
+                    ? { top: rect.bottom + 4 }
+                    : { bottom: window.innerHeight - rect.top + 4 })
+            });
+        }
+        setIsOpen(true);
+    };
 
     return (
         <div className={styles.dropdownContainer}>
             <button
+                ref={toggleRef}
                 type="button"
                 className={styles.dropdownToggle}
-                onClick={(e) => {
-                    e.stopPropagation();
-                    setIsOpen(prev => !prev);
-                }}
+                onClick={handleToggle}
             >
                 <span className={styles.dropdownValue}>{current ? current.name : t("District.AllCity", "All City")}</span>
                 <Icon
@@ -247,7 +282,7 @@ const DistrictDropdown: React.FC<DistrictDropdownProps> = ({ selectedId, distric
                 />
             </button>
             {isOpen && (
-                <>
+                <Portal>
                     <div
                         className={styles.dropdownBackdrop}
                         onClick={(e) => {
@@ -255,26 +290,44 @@ const DistrictDropdown: React.FC<DistrictDropdownProps> = ({ selectedId, distric
                             setIsOpen(false);
                         }}
                     />
-                    <div className={styles.dropdownMenu}>
-                        {validList.map(d => (
-                            <button
-                                key={d.id}
-                                type="button"
-                                className={`${styles.dropdownItem} ${d.id === selectedId ? styles.dropdownItemActive : ""}`}
-                                onClick={(e) => {
-                                    e.stopPropagation();
-                                    onSelect(d.id);
-                                    setIsOpen(false);
-                                }}
-                            >
-                                <span>{d.name}</span>
-                                {d.id === selectedId && (
-                                    <Icon src="Media/Glyphs/Checkmark.svg" className={styles.dropdownCheckIcon} tinted={true} />
-                                )}
-                            </button>
-                        ))}
+                    <div
+                        className={styles.dropdownMenu}
+                        style={menuPos ? {
+                            left: `${menuPos.left}px`,
+                            width: `${menuPos.width}px`,
+                            maxHeight: `${menuPos.maxHeight}px`,
+                            ...(menuPos.top !== undefined ? { top: `${menuPos.top}px` } : { bottom: `${menuPos.bottom}px` })
+                        } : undefined}
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <Scrollable
+                            vertical
+                            trackVisibility="scrollable"
+                            className={styles.dropdownScrollable}
+                            style={menuPos ? { maxHeight: `${Math.max(80, menuPos.maxHeight - 8)}px` } : undefined}
+                        >
+                            <div className={styles.dropdownList}>
+                                {validList.map(d => (
+                                    <button
+                                        key={d.id}
+                                        type="button"
+                                        className={`${styles.dropdownItem} ${d.id === selectedId ? styles.dropdownItemActive : ""}`}
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            onSelect(d.id);
+                                            setIsOpen(false);
+                                        }}
+                                    >
+                                        <span className={styles.dropdownItemLabel}>{d.name}</span>
+                                        {d.id === selectedId && (
+                                            <Icon src="Media/Glyphs/Checkmark.svg" className={styles.dropdownCheckIcon} tinted={true} />
+                                        )}
+                                    </button>
+                                ))}
+                            </div>
+                        </Scrollable>
                     </div>
-                </>
+                </Portal>
             )}
         </div>
     );
