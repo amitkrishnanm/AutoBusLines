@@ -113,8 +113,8 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<!-- Embedded JSON translations (Crowdin-synced under l10n/<locale>.json) -->
-		<EmbeddedResource Include="l10n\*.json" LogicalName="AutoBusLines.l10n.%(Filename)%(Extension)" />
+		<!-- Embedded JSON translations (locales/<locale>.json) -->
+		<EmbeddedResource Include="locales\*.json" LogicalName="AutoBusLines.locales.%(Filename)%(Extension)" />
 	</ItemGroup>
 
 	<ItemGroup>

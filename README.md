@@ -85,10 +85,10 @@ dotnet build    # compiles + deploys to your local CS2 Mods folder
 
 ## Localization
 
-All UI, Mod Settings, and status text is loaded from embedded JSON files under `l10n/<locale>.json` (with `l10n/en-US.json` as the English source) and synced via **Crowdin** (`crowdin.yml`).
+All UI, Mod Settings, and status text is loaded from embedded JSON files under `locales/<locale>.json` (with `locales/en-US.json` as the English source).
 
-- Supported game locale IDs: `en-US`, `de-DE`, `es-ES`, `fr-FR`, `it-IT`, `ja-JP`, `ko-KR`, `pl-PL`, `pt-BR`, `ru-RU`, `zh-HANS`, `zh-HANT`.
-- Keep `{0}`, `{1}`… formatting placeholders intact when translating strings.
+- Supported Cities: Skylines II locales: `en-US`, `de-DE`, `es-ES`, `fr-FR`, `it-IT`, `ja-JP`, `ko-KR`, `pl-PL`, `pt-BR`, `ru-RU`, `zh-HANS`, `zh-HANT`.
+- Keep `{0}`, `{1}`… formatting placeholders intact when editing or adding translations.
 
 ---
 

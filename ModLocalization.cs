@@ -9,12 +9,12 @@ using Newtonsoft.Json;
 namespace AutoBusLines
 {
     /// <summary>
-    /// Loads embedded JSON locale files from <c>l10n/&lt;localeId&gt;.json</c> and registers them
+    /// Loads embedded JSON locale files from <c>locales/&lt;localeId&gt;.json</c> and registers them
     /// with Cities: Skylines II's localization manager.
     /// </summary>
     public static class ModLocalization
     {
-        private const string ResourcePrefix = "AutoBusLines.l10n.";
+        private const string ResourcePrefix = "AutoBusLines.locales.";
         private const string ResourceSuffix = ".json";
         private const string StatusPrefix = "AutoBusLines.Status.";
 
