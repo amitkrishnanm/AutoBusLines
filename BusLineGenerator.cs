@@ -1,4 +1,4 @@
-// AutoBusLines v2.1.1 - Modular transit planning and generation system
+// AutoBusLines v2.1.2 - Modular transit planning and generation system
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
