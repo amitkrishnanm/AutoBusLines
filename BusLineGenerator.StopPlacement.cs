@@ -3022,10 +3022,19 @@ namespace AutoBusLines
                 if (ptNearHub)
                     continue;
 
+                float3 forwardTan = (math.lengthsq(span.CorridorForwardTangent) > 0.001f) ? span.CorridorForwardTangent : roadTan;
+
                 bool isAlreadyServed = false;
                 for (int k = 0; k < committedStops.Count; k++)
                 {
                     float checkDist = (committedStops[k].SpanId == span.SpanId) ? minCollisionSpacing : 25.0f;
+                    if (effectiveSpacing > 250f &&
+                        span.CorridorIndex >= 0 &&
+                        committedStops[k].CorridorIndex == span.CorridorIndex &&
+                        math.dot(forwardTan, committedStops[k].Forward) > 0.3f)
+                    {
+                        checkDist = math.max(checkDist, effectiveSpacing * 0.75f);
+                    }
                     if (math.distance(roadPos, committedStops[k].Position) < checkDist)
                     {
                         isAlreadyServed = true;
@@ -3036,7 +3045,6 @@ namespace AutoBusLines
                     continue;
 
                 int order = span.SpanOrderInCorridor + i;
-                float3 forwardTan = (math.lengthsq(span.CorridorForwardTangent) > 0.001f) ? span.CorridorForwardTangent : roadTan;
 
                 int globalIndex = (allGlobalStops != null) ? allGlobalStops.Count : totalStopsPlaced;
                 if (TryPlaceAlternatingKerbStop(span, roadEdge, edgeT, roadPos, forwardTan,
@@ -3113,7 +3121,7 @@ namespace AutoBusLines
                     effectiveSpacing = 320f;
                     break;
                 case StopDensityMode.Custom:
-                    effectiveSpacing = math.clamp(targetSpacing, 60, 500);
+                    effectiveSpacing = math.clamp(targetSpacing, 60, 1000);
                     break;
             }
 

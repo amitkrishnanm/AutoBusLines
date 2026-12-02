@@ -891,14 +891,14 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                         <SliderInput
                             value={targetSpacing || 200}
                             min={60}
-                            max={500}
+                            max={1000}
                             step={10}
                             unit="m"
                             multiplier={1}
                             onChange={(val) => trigger("autoBusLines", "setTargetSpacing", val)}
                         />
                         <div className={styles.presetGroup}>
-                            {[75, 120, 200, 350].map((dist) => (
+                            {[75, 120, 200, 350, 600, 1000].map((dist) => (
                                 <button
                                     key={dist}
                                     type="button"
@@ -1336,14 +1336,14 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                         <SliderInput
                             value={targetSpacing || 200}
                             min={60}
-                            max={500}
+                            max={1000}
                             step={10}
                             unit="m"
                             multiplier={1}
                             onChange={(val) => trigger("autoBusLines", "setTargetSpacing", val)}
                         />
                         <div className={styles.presetGroup}>
-                            {[75, 120, 200, 350].map((dist) => (
+                            {[75, 120, 200, 350, 600, 1000].map((dist) => (
                                 <button
                                     key={dist}
                                     type="button"

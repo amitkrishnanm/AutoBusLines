@@ -1235,7 +1235,7 @@ namespace AutoBusLines
             if (maxStopsPerLine < minStopsPerLine) maxStopsPerLine = minStopsPerLine;
             if (maxRouteLength < 2000f) maxRouteLength = 2000f;
             if (targetSpacing < 50f) targetSpacing = 50f;
-            if (targetSpacing > 600f) targetSpacing = 600f;
+            if (targetSpacing > 1000f) targetSpacing = 1000f;
 
             state.MinStopsPerLine = minStopsPerLine;
             state.MaxStopsPerLine = maxStopsPerLine;

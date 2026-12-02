@@ -488,7 +488,7 @@ namespace AutoBusLines
 
         private void OnSetTargetSpacing(int value)
         {
-            value = Math.Max(60, Math.Min(500, value));
+            value = Math.Max(60, Math.Min(1000, value));
             if (Mod.setting != null)
             {
                 Mod.setting.TargetStopSpacing = value;
