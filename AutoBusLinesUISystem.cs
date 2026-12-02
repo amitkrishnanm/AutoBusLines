@@ -43,6 +43,13 @@ namespace AutoBusLines
         private ValueBinding<int> m_TargetStopSpacing;
         private ValueBinding<string> m_SelectedStopPrefab;
         private ValueBinding<string> m_StopPrefabOptions; // JSON array of names
+        private ValueBinding<string> m_SelectedBusVehicles;
+        private ValueBinding<string> m_BusVehicleOptions;
+        private ValueBinding<int> m_DefaultTicketPrice;
+        private ValueBinding<int> m_TicketPriceMin;
+        private ValueBinding<int> m_TicketPriceMax;
+        private ValueBinding<int> m_TicketPriceGameDefault;
+        private ValueBinding<string> m_CustomizationStatus;
         private ValueBinding<string> m_ModVersion;
 
         public static AutoBusLinesUISystem Instance { get; private set; }
@@ -72,7 +79,14 @@ namespace AutoBusLines
             AddBinding(m_TargetStopSpacing = new ValueBinding<int>(kGroup, "targetStopSpacing", s?.TargetStopSpacing ?? 200));
             AddBinding(m_SelectedStopPrefab = new ValueBinding<string>(kGroup, "selectedStopPrefab", s?.SelectedStopPrefab ?? "All"));
             AddBinding(m_StopPrefabOptions = new ValueBinding<string>(kGroup, "stopPrefabOptions", "[]"));
-            AddBinding(m_ModVersion = new ValueBinding<string>(kGroup, "modVersion", s?.ModVersion ?? "2.1.2"));
+            AddBinding(m_SelectedBusVehicles = new ValueBinding<string>(kGroup, "selectedBusVehicles", s?.SelectedBusVehicles ?? "Default"));
+            AddBinding(m_BusVehicleOptions = new ValueBinding<string>(kGroup, "busVehicleOptions", "[]"));
+            AddBinding(m_DefaultTicketPrice = new ValueBinding<int>(kGroup, "defaultTicketPrice", s?.DefaultTicketPrice ?? 8));
+            AddBinding(m_TicketPriceMin = new ValueBinding<int>(kGroup, "ticketPriceMin", 0));
+            AddBinding(m_TicketPriceMax = new ValueBinding<int>(kGroup, "ticketPriceMax", Setting.TicketPriceMax));
+            AddBinding(m_TicketPriceGameDefault = new ValueBinding<int>(kGroup, "ticketPriceGameDefault", Setting.TicketPriceGameDefault));
+            AddBinding(m_CustomizationStatus = new ValueBinding<string>(kGroup, "customizationStatus", ""));
+            AddBinding(m_ModVersion = new ValueBinding<string>(kGroup, "modVersion", s?.ModVersion ?? "2.1.3"));
 
             AddBinding(new TriggerBinding(kGroup, "togglePanel", OnTogglePanel));
             AddBinding(new TriggerBinding(kGroup, "openPanel", OnOpenPanel));
@@ -98,6 +112,11 @@ namespace AutoBusLines
             AddBinding(new TriggerBinding<string>(kGroup, "setStopDensity", OnSetStopDensity));
             AddBinding(new TriggerBinding<int>(kGroup, "setTargetSpacing", OnSetTargetSpacing));
             AddBinding(new TriggerBinding<string>(kGroup, "setStopPrefab", OnSetStopPrefab));
+            AddBinding(new TriggerBinding<string>(kGroup, "setBusVehicles", OnSetBusVehicles));
+            AddBinding(new TriggerBinding<int>(kGroup, "setDefaultTicketPrice", OnSetDefaultTicketPrice));
+            AddBinding(new TriggerBinding(kGroup, "applyBusTypeToExisting", OnApplyBusTypeToExisting));
+            AddBinding(new TriggerBinding(kGroup, "applyTicketPriceToExisting", OnApplyTicketPriceToExisting));
+            AddBinding(new TriggerBinding(kGroup, "applyBothToExisting", OnApplyBothToExisting));
             AddBinding(new TriggerBinding(kGroup, "triggerScan", OnTriggerScan));
             AddBinding(new TriggerBinding(kGroup, "repairRoutes", OnRepairRoutes));
             AddBinding(new TriggerBinding(kGroup, "deleteAll", OnDeleteAll));
@@ -128,6 +147,7 @@ namespace AutoBusLines
 
             log.Info("AutoBusLinesUISystem created and UI bindings registered successfully!");
             UpdateStopPrefabOptions();
+            UpdateBusVehicleOptions();
             UpdateDistrictsList();
         }
 
@@ -141,6 +161,7 @@ namespace AutoBusLines
             m_BuildProgress?.Update(0f);
             m_PanelVisible.Update(false);
             m_StopsOnlyStatus.Update("");
+            m_CustomizationStatus?.Update("");
             m_SelectedDistrict.Update(0);
             HoveredRouteId = 0;
             HoveredStopIndex = -1;
@@ -153,6 +174,7 @@ namespace AutoBusLines
                 generator.UpdateDiscoveredPrefabs();
             }
             UpdateStopPrefabOptions();
+            UpdateBusVehicleOptions();
             UpdateDistrictsList();
         }
 
@@ -170,6 +192,7 @@ namespace AutoBusLines
             var generator = World.GetExistingSystemManaged<BusLineGenerator>();
             generator?.UpdateDiscoveredPrefabs();
             UpdateStopPrefabOptions();
+            UpdateBusVehicleOptions();
             UpdateDistrictsList();
             m_PanelVisible.Update(true);
         }
@@ -561,6 +584,122 @@ namespace AutoBusLines
             m_StopPrefabOptions?.Update(optionsJson);
         }
 
+        private void OnSetBusVehicles(string selection)
+        {
+            string normalized = string.IsNullOrWhiteSpace(selection) ? "Default" : selection.Trim();
+            if (Mod.setting != null)
+            {
+                Mod.setting.SelectedBusVehicles = normalized;
+                Mod.setting.Apply();
+            }
+            m_SelectedBusVehicles?.Update(normalized);
+        }
+
+        private void OnSetDefaultTicketPrice(int price)
+        {
+            int normalized = math.clamp(price, 0, math.max(1, Setting.TicketPriceMax));
+            if (Mod.setting != null)
+            {
+                Mod.setting.DefaultTicketPrice = normalized;
+                Mod.setting.Apply();
+            }
+            m_DefaultTicketPrice?.Update(normalized);
+        }
+
+        public void UpdateTicketPriceConfig(int minPrice, int maxPrice, int gameDefault)
+        {
+            m_TicketPriceMin?.Update(minPrice);
+            m_TicketPriceMax?.Update(maxPrice);
+            m_TicketPriceGameDefault?.Update(gameDefault);
+        }
+
+        public void UpdateBusVehicleOptions()
+        {
+            if (Setting.DiscoveredBusVehicles.Count == 0)
+            {
+                World.GetExistingSystemManaged<BusLineGenerator>()?.UpdateDiscoveredBusVehicles();
+            }
+
+            var list = new List<object>(Setting.DiscoveredBusVehicles.Count);
+            foreach (var v in Setting.DiscoveredBusVehicles)
+            {
+                list.Add(new
+                {
+                    name = v.Name,
+                    title = v.Title,
+                    icon = v.Icon,
+                    capacity = v.Capacity,
+                    isElectric = v.IsElectric,
+                    isSupported = v.IsSupported
+                });
+            }
+
+            m_BusVehicleOptions?.Update(JsonConvert.SerializeObject(list));
+        }
+
+        private static string FormatTicketPriceText(int configuredPrice)
+        {
+            int shownPrice = math.max(0, configuredPrice);
+            return shownPrice == 0
+                ? ModLocalization.Status("FreeFare", "Free ($0)")
+                : $"${shownPrice}";
+        }
+
+        private void OnApplyBusTypeToExisting()
+        {
+            var generator = World.GetExistingSystemManaged<BusLineGenerator>();
+            if (generator == null) return;
+
+            generator.UpdateDiscoveredBusVehicles();
+
+            Entity districtFilter = generator.FindDistrictEntity(m_SelectedDistrict.value);
+            string vehicleSel = Mod.setting?.SelectedBusVehicles ?? "Default";
+            var result = generator.ApplyBusTypeToExistingLines(districtFilter, vehicleSel);
+
+            string msg = result.updatedCount < 0
+                ? ModLocalization.Status("BusRequiresDepotUpgrade", "Selected bus type requires an Electric Bus Depot upgrade.")
+                : result.updatedCount > 0
+                ? ModLocalization.Status("AppliedBusType", "Updated bus type on {0} lines in {1}.", result.updatedCount, result.districtName)
+                : ModLocalization.Status("NoMatchingLines", "No active bus lines found in {0}.", result.districtName);
+            m_CustomizationStatus?.Update(msg);
+        }
+
+        private void OnApplyTicketPriceToExisting()
+        {
+            var generator = World.GetExistingSystemManaged<BusLineGenerator>();
+            if (generator == null) return;
+
+            Entity districtFilter = generator.FindDistrictEntity(m_SelectedDistrict.value);
+            int configuredPrice = Mod.setting?.DefaultTicketPrice ?? 8;
+            var result = generator.ApplyTicketPriceToExistingLines(districtFilter, configuredPrice);
+
+            string priceText = FormatTicketPriceText(configuredPrice);
+            string msg = result.updatedCount > 0
+                ? ModLocalization.Status("AppliedTicketPrice", "Updated ticket price to {0} on {1} lines in {2}.", priceText, result.updatedCount, result.districtName)
+                : ModLocalization.Status("NoMatchingLines", "No active bus lines found in {0}.", result.districtName);
+            m_CustomizationStatus?.Update(msg);
+        }
+
+        private void OnApplyBothToExisting()
+        {
+            var generator = World.GetExistingSystemManaged<BusLineGenerator>();
+            if (generator == null) return;
+
+            Entity districtFilter = generator.FindDistrictEntity(m_SelectedDistrict.value);
+            string vehicleSel = Mod.setting?.SelectedBusVehicles ?? "Default";
+            int configuredPrice = Mod.setting?.DefaultTicketPrice ?? 8;
+
+            var busResult = generator.ApplyBusTypeToExistingLines(districtFilter, vehicleSel);
+            var priceResult = generator.ApplyTicketPriceToExistingLines(districtFilter, configuredPrice);
+
+            int count = math.max(busResult.updatedCount, priceResult.updatedCount);
+            string priceText = FormatTicketPriceText(configuredPrice);
+            string msg = count > 0
+                ? ModLocalization.Status("AppliedBoth", "Updated bus type and ticket price ({0}) on {1} lines in {2}.", priceText, count, busResult.districtName)
+                : ModLocalization.Status("NoMatchingLines", "No active bus lines found in {0}.", busResult.districtName);
+            m_CustomizationStatus?.Update(msg);
+        }
+
         public void UpdateDistrictsList()
         {
             var list = new List<object>();
@@ -679,6 +818,11 @@ namespace AutoBusLines
             m_StopDensity?.Update(s.StopDensity.ToString());
             m_TargetStopSpacing?.Update(s.TargetStopSpacing);
             m_SelectedStopPrefab?.Update(s.SelectedStopPrefab);
+            m_SelectedBusVehicles?.Update(string.IsNullOrWhiteSpace(s.SelectedBusVehicles) ? "Default" : s.SelectedBusVehicles);
+            m_DefaultTicketPrice?.Update(s.DefaultTicketPrice);
+            m_TicketPriceMin?.Update(Setting.TicketPriceMin);
+            m_TicketPriceMax?.Update(Setting.TicketPriceMax);
+            m_TicketPriceGameDefault?.Update(Setting.TicketPriceGameDefault);
             m_LineColorMode?.Update(s.LineColoring == LineColorMode.Random ? "random" : "perStation");
         }
 

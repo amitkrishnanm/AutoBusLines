@@ -276,6 +276,7 @@ namespace AutoBusLines
         private List<List<PlacedStop>> _plannedTours = new List<List<PlacedStop>>();
         private List<Color32> _plannedTourColors = new List<Color32>();
         private List<Entity> _createdRouteEntities = new List<Entity>();
+        private readonly List<Entity> _pendingVehicleModelRoutes = new List<Entity>();
         private int _settlingWaitCounter = 0;
         private int _settlingPass = 0;
         private int _settlingPendingWaitPasses = 0;
@@ -302,6 +303,9 @@ namespace AutoBusLines
         private EntityQuery _busStopPrefabQuery;
         private EntityQuery _busLinePrefabQuery;
         private EntityQuery _existingBusStopQuery;
+        private EntityQuery _busVehiclePrefabQuery;
+        private EntityQuery _transportConfigQuery;
+        private Game.UI.InGame.PoliciesUISystem _policiesUISystem;
 
         private const float HUB_EXCLUSION_RADIUS = 120f;            // Exclusion radius around stations & depots (passengers use station bays)
         public const float DEFAULT_MAX_ROUTE_LENGTH = 15000f;       // Default maximum bus loop length: 15 km
@@ -472,6 +476,9 @@ namespace AutoBusLines
                 }
             });
 
+            _busVehiclePrefabQuery = GetEntityQuery(TransportVehicleSelectData.GetEntityQueryDesc());
+            _transportConfigQuery = GetEntityQuery(ComponentType.ReadOnly<UITransportConfigurationData>());
+
             _existingBusStopQuery = GetEntityQuery(new EntityQueryDesc
             {
                 All = new ComponentType[]
@@ -516,6 +523,7 @@ namespace AutoBusLines
             _plannedTours.Clear();
             _plannedTourColors?.Clear();
             _createdRouteEntities.Clear();
+            _pendingVehicleModelRoutes.Clear();
             _settlingWaitCounter = 0;
             _settlingPass = 0;
             _settlingPendingWaitPasses = 0;
@@ -543,6 +551,7 @@ namespace AutoBusLines
             _currentTourIndex = 0;
             _plannedTours.Clear();
             _createdRouteEntities.Clear();
+            _pendingVehicleModelRoutes.Clear();
             _settlingWaitCounter = 0;
             _settlingPass = 0;
             _settlingPendingWaitPasses = 0;
@@ -617,6 +626,8 @@ namespace AutoBusLines
 
         protected override void OnUpdate()
         {
+            FlushPendingVehicleModelAssignments();
+
             // Stage 1: Wait for any pending cleanup from previous runs to settle
             if (_generationStage == GenerationStage.WaitingForCleanup)
             {

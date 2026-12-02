@@ -2610,6 +2610,8 @@ namespace AutoBusLines
             if (!EntityManager.HasComponent<BatchesUpdated>(routeEntity))
                 EntityManager.AddComponentData(routeEntity, default(BatchesUpdated));
 
+            ApplyConfiguredDefaultsToNewRoute(routeEntity);
+
             _createdRouteEntities.Add(routeEntity);
 
             return true;

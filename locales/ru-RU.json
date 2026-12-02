@@ -6,7 +6,6 @@
   "Settings.HowToUse.Label": "1. ПОСТРОЙТЕ ДЕПО ИЛИ ВОКЗАЛ:\n   Разместите в городе хотя бы одно автобусное депо или автовокзал, чтобы у автобусов была операционная база.\n\n2. ОТКРОЙТЕ ПЛАНИРОВЩИК:\n   Нажмите на шестиугольную иконку Chirper (общее меню модов) в правом нижнем углу экрана и выберите иконку автобуса Auto Bus Lines.\n\n3. НАСТРОЙТЕ ПАРАМЕТРЫ СЕТИ:\n   На вкладке «Настройки» задайте интервал остановок (Сбалансированный, Плотный, Ультра, Редкий или Свой), выберите модели павильонов/знаков и размер маршрутов.\n\n4. ПРОСМОТРИТЕ МАРШРУТЫ:\n   Нажмите «Рассчитать план» или «Новый план», чтобы увидеть предлагаемые линии на карте. Можно отключать отдельные остановки или линии целиком и наводить камеру на любую остановку.\n\n5. ПОСТРОЙТЕ ЛИНИИ:\n   Нажмите «Построить выбранное», чтобы создать активную автобусную сеть в городе!\n\n6. ОБСЛУЖИВАНИЕ И РЕМОНТ:\n   После изменения дорог или перекрёстков откройте «Настройки» и нажмите «Починить сломанные линии» или «Удалить все линии и остановки» (внимание: удаляет ВСЕ автобусные линии и уличные остановки в городе, включая созданные вручную).",
   "Settings.ModVersion.Label": "Версия",
   "Settings.ModVersion.Desc": "Текущая установленная версия мода Auto Bus Lines.",
-
   "AutoBusLines.UI.Menu.Tooltip": "Auto Bus Lines — Режим планирования",
   "AutoBusLines.UI.Toolbar.Title": "Планировщик Auto Bus Lines",
   "AutoBusLines.UI.Header.Title": "Auto Bus Lines",
@@ -14,19 +13,16 @@
   "AutoBusLines.UI.Tab.Lines": "Линии",
   "AutoBusLines.UI.Tab.Stops": "Остановки",
   "AutoBusLines.UI.Tab.Settings": "Настройки",
-
   "AutoBusLines.UI.District.Label": "Область района",
   "AutoBusLines.UI.District.AllCity": "Весь город",
   "AutoBusLines.UI.District.Hint.Stops": "Ограничить размещение и очистку остановок выбранным районом или всем городом",
   "AutoBusLines.UI.District.Hint.Plan": "Выберите конкретный район или спланируйте весь город",
   "AutoBusLines.UI.District.Hint.Current": "Текущий выбранный район для планируемых линий",
-
   "AutoBusLines.UI.Density.Balanced": "Баланс",
   "AutoBusLines.UI.Density.Dense": "Плотно",
   "AutoBusLines.UI.Density.Ultra": "Ультра",
   "AutoBusLines.UI.Density.Low": "Редко",
   "AutoBusLines.UI.Density.Custom": "Своя",
-
   "AutoBusLines.UI.Prefab.Active": "Активно",
   "AutoBusLines.UI.Prefab.Models": "Модели остановок",
   "AutoBusLines.UI.Prefab.AllSelectedMix": "Все выбраны (случайный микс)",
@@ -35,7 +31,6 @@
   "AutoBusLines.UI.Prefab.SelectAll": "Выбрать все",
   "AutoBusLines.UI.Prefab.Desc": "Выберите модели остановок для размещения. При выборе нескольких они смешиваются случайно.",
   "AutoBusLines.UI.Prefab.CustomSubtitle": "Пользовательская остановка мода",
-
   "AutoBusLines.UI.StopModel.All.Title": "Все модели (случайно)",
   "AutoBusLines.UI.StopModel.All.Subtitle": "Случайный микс",
   "AutoBusLines.UI.StopModel.EU_BusStop01.Title": "Знак остановки EU",
@@ -52,7 +47,6 @@
   "AutoBusLines.UI.StopModel.NA_BusStopBicycle01.Subtitle": "Навес и квадратные велостойки",
   "AutoBusLines.UI.StopModel.Pack7-BusStop01.Title": "Современный навес",
   "AutoBusLines.UI.StopModel.Pack7-BusStop01.Subtitle": "Изогнутый деревянный козырёк",
-
   "AutoBusLines.UI.Stops.Banner": "Создавайте уличные автобусные остановки без прокладки маршрутов и депо. Расставьте остановки в районе и назначайте линии вручную когда угодно.",
   "AutoBusLines.UI.Stops.TargetDistrict": "Целевой район / область",
   "AutoBusLines.UI.Stops.DensityGroup": "Плотность и шаг остановок",
@@ -73,7 +67,6 @@
   "AutoBusLines.UI.Stops.Clear.ConfirmTitle": "Удалить неиспользуемые остановки",
   "AutoBusLines.UI.Stops.Clear.ConfirmMsg": "Удалить все уличные остановки в «{0}», не назначенные ни на один маршрут? Станции и депо сохранятся.",
   "AutoBusLines.UI.Stops.Clear.Button": "Очистить лишние",
-
   "AutoBusLines.UI.Settings.Appearance": "Внешний вид и цвета линий",
   "AutoBusLines.UI.Settings.ColorScheme": "Цветовая схема линий",
   "AutoBusLines.UI.Settings.ColorScheme.Desc": "«По станции» группирует цвета по вокзалу/депо. «Случайная радуга» задаёт разные яркие цвета.",
@@ -101,7 +94,6 @@
   "AutoBusLines.UI.Settings.DeleteAll.ConfirmMsg": "Внимание: это действие удалит ВСЕ автобусные линии и уличные остановки в городе, включая созданные вами вручную. Вокзалы и депо останутся. Действие необратимо.",
   "AutoBusLines.UI.Settings.DeleteAll.Button": "Удалить всё",
   "AutoBusLines.UI.Settings.Footer": "Auto Bus Lines v{0} · Cities: Skylines II",
-
   "AutoBusLines.UI.Plan.Analyzing.Title": "Анализ города и планирование...",
   "AutoBusLines.UI.Plan.Building.Title": "Построение маршрутной сети...",
   "AutoBusLines.UI.Plan.None.Title": "Нет активного плана",
@@ -114,12 +106,10 @@
   "AutoBusLines.UI.Plan.Calculate": "Рассчитать план сети",
   "AutoBusLines.UI.Progress.Planning": "Анализ дорожной сети и расчёт коридоров...",
   "AutoBusLines.UI.Progress.Building": "Построение маршрутной сети...",
-
   "AutoBusLines.UI.Stats.SelectedLines": "Выбрано линий",
   "AutoBusLines.UI.Stats.ActiveStops": "Активных осан.",
   "AutoBusLines.UI.Stats.Coverage": "Покрытие",
   "AutoBusLines.UI.Stats.DistanceKm": "{0} км",
-
   "AutoBusLines.UI.Action.NewPlan.Tooltip": "Рассчитать альтернативную схему с другим сочетанием коридоров",
   "AutoBusLines.UI.Action.NewPlan": "Новый план",
   "AutoBusLines.UI.Action.Settings.Tooltip": "Открыть настройки моделей, интервалов и ограничений",
@@ -129,7 +119,6 @@
   "AutoBusLines.UI.Action.Building": "Постройка...",
   "AutoBusLines.UI.Action.Planning": "Расчёт...",
   "AutoBusLines.UI.Action.BuildSelected": "Построить ({0})",
-
   "AutoBusLines.UI.Route.Summary": "{0} ост. · {1} км",
   "AutoBusLines.UI.Stop.Terminal": "Вокзал",
   "AutoBusLines.UI.Stop.Existing": "Существ.",
@@ -138,7 +127,6 @@
   "AutoBusLines.UI.Dialog.Cancel": "Отмена",
   "AutoBusLines.UI.Error.Title": "Ошибка отображения UI",
   "AutoBusLines.UI.Error.Retry": "Повторить",
-
   "AutoBusLines.Status.AllCity": "Весь город",
   "AutoBusLines.Status.DistrictFallback": "Район {0}",
   "AutoBusLines.Status.LineName": "Линия {0}",
@@ -183,5 +171,36 @@
   "AutoBusLines.Status.DistrictServed": "Все остановки в районе «{0}» уже обслуживаются.",
   "AutoBusLines.Status.CityServed": "Все коридоры и остановки уже покрыты {0} активными линиями.",
   "AutoBusLines.Status.DistrictNoLoops": "Не удалось замкнуть корректные кольца в районе «{0}». Попробуйте захватить соседние дороги или добавить остановок.",
-  "AutoBusLines.Status.CityNoTours": "Не удалось сформировать допустимые автобусные маршруты по дорожной сети."
+  "AutoBusLines.Status.CityNoTours": "Не удалось сформировать допустимые автобусные маршруты по дорожной сети.",
+  "AutoBusLines.UI.Fleet.GroupTitle": "Тип Автобуса и Тариф",
+  "AutoBusLines.UI.Fleet.SummaryTitle": "Тип Автобуса и Тариф",
+  "AutoBusLines.UI.Fleet.SummaryDesc": "Автобус: {0} · Билет: {1}",
+  "AutoBusLines.UI.Fleet.ConfigureBtn": "Настроить",
+  "AutoBusLines.UI.Fleet.BusType.Title": "Модель Автобуса",
+  "AutoBusLines.UI.Fleet.BusType.Desc": "Выберите модели для новых линий или примените к существующим.",
+  "AutoBusLines.UI.Fleet.BusType.Auto": "Авто (По умолчанию депо)",
+  "AutoBusLines.UI.Fleet.BusType.AutoDesc": "Решает депо",
+  "AutoBusLines.UI.Fleet.BusType.CountSelected": "Выбрано моделей: {0}",
+  "AutoBusLines.UI.Fleet.BusType.ResetAuto": "Авто",
+  "AutoBusLines.UI.Fleet.BusType.Electric": "Электро",
+  "AutoBusLines.UI.Fleet.BusType.Fuel": "Топливо",
+  "AutoBusLines.UI.Fleet.BusType.CapacityEnergy": "{0} пасс. · {1}",
+  "AutoBusLines.UI.Fleet.Price.Title": "Стоимость Проезда",
+  "AutoBusLines.UI.Fleet.Price.Desc": "Тариф для новых линий или для применения к существующим.",
+  "AutoBusLines.UI.Fleet.Price.Free": "Бесплатно ($0)",
+  "AutoBusLines.UI.Fleet.DistrictHint": "Целевой район для массового обновления",
+  "AutoBusLines.UI.Fleet.ApplyBus.Title": "Применить Автобус к Существующим Линиям",
+  "AutoBusLines.UI.Fleet.ApplyBus.Desc": "Обновить активные маршруты в «{0}» на «{1}».",
+  "AutoBusLines.UI.Fleet.ApplyBus.ConfirmTitle": "Применить Автобус к Существующим Линиям",
+  "AutoBusLines.UI.Fleet.ApplyBus.ConfirmMsg": "Переключить активные автобусные линии в «{0}» на «{1}»?",
+  "AutoBusLines.UI.Fleet.ApplyPrice.Title": "Применить Цену Билета к Существующим Линиям",
+  "AutoBusLines.UI.Fleet.ApplyPrice.Desc": "Установить тариф {0} на активных линиях в «{1}».",
+  "AutoBusLines.UI.Fleet.Apply.Button": "Применить",
+  "AutoBusLines.Status.AppliedBusType": "Модель автобуса обновлена на {0} линиях в «{1}».",
+  "AutoBusLines.Status.AppliedTicketPrice": "Цена билета изменена на {0} для {1} линий в «{2}».",
+  "AutoBusLines.Status.AppliedBoth": "Модель автобуса и тариф ({0}) обновлены на {1} линиях в «{2}».",
+  "AutoBusLines.Status.NoMatchingLines": "В «{0}» не найдено активных автобусных линий.",
+  "AutoBusLines.Status.FreeFare": "Бесплатно ($0)",
+  "AutoBusLines.UI.Fleet.BusType.NeedsDepotUpgrade": "Нужно электродепо",
+  "AutoBusLines.Status.BusRequiresDepotUpgrade": "Выбранная модель требует улучшения электродепо."
 }

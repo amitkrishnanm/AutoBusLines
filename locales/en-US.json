@@ -6,7 +6,6 @@
   "Settings.HowToUse.Label": "1. BUILD A DEPOT OR TERMINAL:\n   Place at least one Bus Depot or Passenger Bus Terminal in your city so buses have an operational base.\n\n2. OPEN THE TRANSIT PLANNER:\n   Click the hexagonal Chirper icon (Universal Mod Menu) in the bottom-right corner of the screen and select the Auto Bus Lines bus icon.\n\n3. CONFIGURE NETWORK PREFERENCES:\n   In the Settings tab, customize stop spacing (Balanced, Dense, Ultra, Low, or Custom), select your preferred bus stop shelter/sign model, and adjust route sizes.\n\n4. PREVIEW & INSPECT ROUTES:\n   Click 'Generate Plan' or 'New Alternative' to generate a route proposal. The plan shows live route lines on the map. You can toggle off individual stops or entire routes, and click stops to focus the camera.\n\n5. BUILD TRANSIT LINES:\n   Click 'Build Selected Routes' to construct the active transit network in your city!\n\n6. MAINTENANCE & REPAIRS:\n   If you alter roads or bulldoze intersections, open the Settings tab and click 'Repair Broken Bus Lines' to re-path routes, or 'Delete All Lines & Stops' (warning: deletes ALL bus lines and roadside stops city-wide, including manually created lines) to start fresh.",
   "Settings.ModVersion.Label": "Version",
   "Settings.ModVersion.Desc": "Current installed release version of the Auto Bus Lines mod.",
-
   "AutoBusLines.UI.Menu.Tooltip": "Auto Bus Lines — Plan Mode",
   "AutoBusLines.UI.Toolbar.Title": "Auto Bus Lines Transit Planner",
   "AutoBusLines.UI.Header.Title": "Auto Bus Lines",
@@ -14,19 +13,16 @@
   "AutoBusLines.UI.Tab.Lines": "Lines",
   "AutoBusLines.UI.Tab.Stops": "Stops",
   "AutoBusLines.UI.Tab.Settings": "Settings",
-
   "AutoBusLines.UI.District.Label": "District Area Scope",
   "AutoBusLines.UI.District.AllCity": "All City",
   "AutoBusLines.UI.District.Hint.Stops": "Scope stop placement and cleanup to a specific district or citywide",
   "AutoBusLines.UI.District.Hint.Plan": "Choose a specific district to plan lines for, or plan city-wide",
   "AutoBusLines.UI.District.Hint.Current": "Currently scoped district for planned lines",
-
   "AutoBusLines.UI.Density.Balanced": "Balanced",
   "AutoBusLines.UI.Density.Dense": "Dense",
   "AutoBusLines.UI.Density.Ultra": "Ultra",
   "AutoBusLines.UI.Density.Low": "Low",
   "AutoBusLines.UI.Density.Custom": "Custom",
-
   "AutoBusLines.UI.Prefab.Active": "Active",
   "AutoBusLines.UI.Prefab.Models": "Bus Stop Models",
   "AutoBusLines.UI.Prefab.AllSelectedMix": "All Selected (Random Mix)",
@@ -35,7 +31,6 @@
   "AutoBusLines.UI.Prefab.SelectAll": "Select All",
   "AutoBusLines.UI.Prefab.Desc": "Select which bus stop models to spawn. Multiple selections will be randomly mixed along routes.",
   "AutoBusLines.UI.Prefab.CustomSubtitle": "Custom Mod Stop",
-
   "AutoBusLines.UI.StopModel.All.Title": "All Models (Random)",
   "AutoBusLines.UI.StopModel.All.Subtitle": "Randomized Mix",
   "AutoBusLines.UI.StopModel.EU_BusStop01.Title": "EU Bus Stop Sign",
@@ -52,7 +47,6 @@
   "AutoBusLines.UI.StopModel.NA_BusStopBicycle01.Subtitle": "Shelter & Square Bike Racks",
   "AutoBusLines.UI.StopModel.Pack7-BusStop01.Title": "Contemporary Shelter",
   "AutoBusLines.UI.StopModel.Pack7-BusStop01.Subtitle": "Curved Wood Ribbon Canopy",
-
   "AutoBusLines.UI.Stops.Banner": "Generate roadside bus stops along streets without drawing transit routes or requiring bus depots. Place stops across your district and assign lines manually whenever you are ready.",
   "AutoBusLines.UI.Stops.TargetDistrict": "Target District / Area",
   "AutoBusLines.UI.Stops.DensityGroup": "Stop Density & Spacing",
@@ -73,7 +67,6 @@
   "AutoBusLines.UI.Stops.Clear.ConfirmTitle": "Clear Unused Bus Stops",
   "AutoBusLines.UI.Stops.Clear.ConfirmMsg": "Remove all roadside bus stops in \"{0}\" that are not currently assigned to any transit line? Stations and depots will be preserved.",
   "AutoBusLines.UI.Stops.Clear.Button": "Clear Unused",
-
   "AutoBusLines.UI.Settings.Appearance": "Line Appearance & Color",
   "AutoBusLines.UI.Settings.ColorScheme": "Line Color Scheme",
   "AutoBusLines.UI.Settings.ColorScheme.Desc": "Per Station groups routes by hub/terminal. Random assigns distinct rainbow colors.",
@@ -101,7 +94,6 @@
   "AutoBusLines.UI.Settings.DeleteAll.ConfirmMsg": "Warning: This action deletes ALL bus transit lines and roadside bus stops in your city, including lines and stops you created manually. Stations and depots will be preserved. This action cannot be undone.",
   "AutoBusLines.UI.Settings.DeleteAll.Button": "Delete All",
   "AutoBusLines.UI.Settings.Footer": "Auto Bus Lines v{0} · Cities: Skylines II",
-
   "AutoBusLines.UI.Plan.Analyzing.Title": "Analyzing City & Planning Routes...",
   "AutoBusLines.UI.Plan.Building.Title": "Building Transit Network...",
   "AutoBusLines.UI.Plan.None.Title": "No Active Transit Plan",
@@ -114,12 +106,10 @@
   "AutoBusLines.UI.Plan.Calculate": "Calculate Transit Plan",
   "AutoBusLines.UI.Progress.Planning": "Analyzing road network and calculating transit corridors...",
   "AutoBusLines.UI.Progress.Building": "Building transit network...",
-
   "AutoBusLines.UI.Stats.SelectedLines": "Selected Lines",
   "AutoBusLines.UI.Stats.ActiveStops": "Active Stops",
   "AutoBusLines.UI.Stats.Coverage": "Coverage",
   "AutoBusLines.UI.Stats.DistanceKm": "{0} km",
-
   "AutoBusLines.UI.Action.NewPlan.Tooltip": "Calculate an alternative layout with different corridor pairings",
   "AutoBusLines.UI.Action.NewPlan": "New Plan",
   "AutoBusLines.UI.Action.Settings.Tooltip": "Open Settings to adjust stop models, spacing, and constraints",
@@ -129,7 +119,6 @@
   "AutoBusLines.UI.Action.Building": "Building...",
   "AutoBusLines.UI.Action.Planning": "Planning...",
   "AutoBusLines.UI.Action.BuildSelected": "Build Selected ({0})",
-
   "AutoBusLines.UI.Route.Summary": "{0} stops · {1} km",
   "AutoBusLines.UI.Stop.Terminal": "Terminal",
   "AutoBusLines.UI.Stop.Existing": "Existing",
@@ -138,7 +127,6 @@
   "AutoBusLines.UI.Dialog.Cancel": "Cancel",
   "AutoBusLines.UI.Error.Title": "UI Render Error",
   "AutoBusLines.UI.Error.Retry": "Retry",
-
   "AutoBusLines.Status.AllCity": "All City",
   "AutoBusLines.Status.DistrictFallback": "District {0}",
   "AutoBusLines.Status.LineName": "Line {0}",
@@ -183,5 +171,36 @@
   "AutoBusLines.Status.DistrictServed": "All stops in District '{0}' are already served by active bus lines.",
   "AutoBusLines.Status.CityServed": "All road corridors and stops are already covered by {0} active bus lines.",
   "AutoBusLines.Status.DistrictNoLoops": "No valid bus loops could be closed within District '{0}'. Try including adjacent roads or placing more stops.",
-  "AutoBusLines.Status.CityNoTours": "No valid bus tours could be formed from the road network."
+  "AutoBusLines.Status.CityNoTours": "No valid bus tours could be formed from the road network.",
+  "AutoBusLines.UI.Fleet.GroupTitle": "Bus Type & Ticket Price",
+  "AutoBusLines.UI.Fleet.SummaryTitle": "Bus Type & Ticket Price",
+  "AutoBusLines.UI.Fleet.SummaryDesc": "Bus: {0} · Ticket: {1}",
+  "AutoBusLines.UI.Fleet.ConfigureBtn": "Configure",
+  "AutoBusLines.UI.Fleet.BusType.Title": "Bus Vehicle Type",
+  "AutoBusLines.UI.Fleet.BusType.Desc": "Select bus models for new lines, or apply to existing lines.",
+  "AutoBusLines.UI.Fleet.BusType.Auto": "Auto (Depot Default)",
+  "AutoBusLines.UI.Fleet.BusType.AutoDesc": "Depots choose",
+  "AutoBusLines.UI.Fleet.BusType.CountSelected": "{0} Models Selected",
+  "AutoBusLines.UI.Fleet.BusType.ResetAuto": "Auto",
+  "AutoBusLines.UI.Fleet.BusType.Electric": "Electric",
+  "AutoBusLines.UI.Fleet.BusType.Fuel": "Fuel",
+  "AutoBusLines.UI.Fleet.BusType.CapacityEnergy": "{0} pax · {1}",
+  "AutoBusLines.UI.Fleet.Price.Title": "Ticket Price",
+  "AutoBusLines.UI.Fleet.Price.Desc": "Default fare for new lines, or apply to existing lines.",
+  "AutoBusLines.UI.Fleet.Price.Free": "Free ($0)",
+  "AutoBusLines.UI.Fleet.DistrictHint": "Target district for bulk updates",
+  "AutoBusLines.UI.Fleet.ApplyBus.Title": "Apply Bus Type to Existing Lines",
+  "AutoBusLines.UI.Fleet.ApplyBus.Desc": "Update active bus lines in {0} to {1}.",
+  "AutoBusLines.UI.Fleet.ApplyBus.ConfirmTitle": "Apply Bus Type to Existing Lines",
+  "AutoBusLines.UI.Fleet.ApplyBus.ConfirmMsg": "Switch active bus lines in \"{0}\" to \"{1}\"?",
+  "AutoBusLines.UI.Fleet.ApplyPrice.Title": "Apply Ticket Price to Existing Lines",
+  "AutoBusLines.UI.Fleet.ApplyPrice.Desc": "Set fare to {0} on active bus lines in {1}.",
+  "AutoBusLines.UI.Fleet.Apply.Button": "Apply",
+  "AutoBusLines.Status.AppliedBusType": "Updated bus type on {0} lines in {1}.",
+  "AutoBusLines.Status.AppliedTicketPrice": "Updated ticket price to {0} on {1} lines in {2}.",
+  "AutoBusLines.Status.AppliedBoth": "Updated bus type and ticket price ({0}) on {1} lines in {2}.",
+  "AutoBusLines.Status.NoMatchingLines": "No active bus lines found in {0}.",
+  "AutoBusLines.Status.FreeFare": "Free ($0)",
+  "AutoBusLines.UI.Fleet.BusType.NeedsDepotUpgrade": "Needs Electric Depot",
+  "AutoBusLines.Status.BusRequiresDepotUpgrade": "Selected bus type requires an Electric Bus Depot upgrade."
 }

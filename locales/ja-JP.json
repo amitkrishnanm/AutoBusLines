@@ -6,7 +6,6 @@
   "Settings.HowToUse.Label": "1. 車庫またはターミナルを建設する:\n   バスの運行拠点となるよう、街に少なくとも1つのバス車庫またはバスターミナルを配置してください。\n\n2. 路線プランナーを開く:\n   画面右下の六角形の Chirper アイコン（Modメニュー）をクリックし、Auto Bus Lines のバスアイコンを選択します。\n\n3. 路線設定を調整する:\n   「設定」タブでバス停の間隔（バランス、高密度、超高密度、低密度、カスタム）、バス停モデル、路線サイズを調整します。\n\n4. ルートをプレビュー・確認する:\n   「路線プランを計算」または「別プラン」をクリックするとマップ上に提案ルートが表示されます。個別のバス停や路線を切り替えたり、クリックでカメラを移動できます。\n\n5. バス路線を建設する:\n   「選択を建設」をクリックすると街にバス路線網が実際に建設されます！\n\n6. メンテナンスと修復:\n   道路を変更したり交差点を撤去した場合は、「設定」タブから「破損したバス路線を修復」で再探索するか、「すべての路線とバス停を削除」（注意：手動作成した路線を含む全バス路線・路上バス停が削除されます）でやり直せます。",
   "Settings.ModVersion.Label": "バージョン",
   "Settings.ModVersion.Desc": "現在インストールされている Auto Bus Lines Mod のバージョンです。",
-
   "AutoBusLines.UI.Menu.Tooltip": "Auto Bus Lines — プランモード",
   "AutoBusLines.UI.Toolbar.Title": "Auto Bus Lines 路線プランナー",
   "AutoBusLines.UI.Header.Title": "Auto Bus Lines",
@@ -14,19 +13,16 @@
   "AutoBusLines.UI.Tab.Lines": "路線",
   "AutoBusLines.UI.Tab.Stops": "バス停",
   "AutoBusLines.UI.Tab.Settings": "設定",
-
   "AutoBusLines.UI.District.Label": "対象地区",
   "AutoBusLines.UI.District.AllCity": "街全体",
   "AutoBusLines.UI.District.Hint.Stops": "バス停の配置・削除を特定の地区または街全体に限定します",
   "AutoBusLines.UI.District.Hint.Plan": "路線を計画する地区を選択、または街全体を計画します",
   "AutoBusLines.UI.District.Hint.Current": "現在の計画で対象としている地区",
-
   "AutoBusLines.UI.Density.Balanced": "バランス",
   "AutoBusLines.UI.Density.Dense": "高密度",
   "AutoBusLines.UI.Density.Ultra": "超高密度",
   "AutoBusLines.UI.Density.Low": "低密度",
   "AutoBusLines.UI.Density.Custom": "カスタム",
-
   "AutoBusLines.UI.Prefab.Active": "有効",
   "AutoBusLines.UI.Prefab.Models": "バス停モデル",
   "AutoBusLines.UI.Prefab.AllSelectedMix": "すべて選択（ランダム混合）",
@@ -35,7 +31,6 @@
   "AutoBusLines.UI.Prefab.SelectAll": "すべて選択",
   "AutoBusLines.UI.Prefab.Desc": "設置するバス停モデルを選択します。複数選ぶと路線上にランダムに混在します。",
   "AutoBusLines.UI.Prefab.CustomSubtitle": "カスタム Mod バス停",
-
   "AutoBusLines.UI.StopModel.All.Title": "すべてのモデル（ランダム）",
   "AutoBusLines.UI.StopModel.All.Subtitle": "ランダム混合",
   "AutoBusLines.UI.StopModel.EU_BusStop01.Title": "EU バス停標識",
@@ -52,7 +47,6 @@
   "AutoBusLines.UI.StopModel.NA_BusStopBicycle01.Subtitle": "屋根＆角型駐輪ラック",
   "AutoBusLines.UI.StopModel.Pack7-BusStop01.Title": "コンテンポラリーシェルター",
   "AutoBusLines.UI.StopModel.Pack7-BusStop01.Subtitle": "曲面木製リボン屋根",
-
   "AutoBusLines.UI.Stops.Banner": "路線を引いたり車庫を用意したりせずに、道路沿いにバス停だけを生成します。地区内にバス停を配置してから、いつでも手動で路線を割り当てられます。",
   "AutoBusLines.UI.Stops.TargetDistrict": "対象地区 / エリア",
   "AutoBusLines.UI.Stops.DensityGroup": "バス停密度と間隔",
@@ -73,7 +67,6 @@
   "AutoBusLines.UI.Stops.Clear.ConfirmTitle": "未使用のバス停を削除",
   "AutoBusLines.UI.Stops.Clear.ConfirmMsg": "「{0}」内のどの路線にも割り当てられていない路上バス停をすべて削除しますか？ターミナルと車庫は保持されます。",
   "AutoBusLines.UI.Stops.Clear.Button": "未使用を削除",
-
   "AutoBusLines.UI.Settings.Appearance": "路線の外観と色",
   "AutoBusLines.UI.Settings.ColorScheme": "路線カラー方式",
   "AutoBusLines.UI.Settings.ColorScheme.Desc": "「ターミナル別」は拠点ごとに色をまとめ、「ランダムレインボー」は各路線に異なる色を割り当てます。",
@@ -101,7 +94,6 @@
   "AutoBusLines.UI.Settings.DeleteAll.ConfirmMsg": "警告：手動で作成した路線とバス停を含め、街のすべてのバス路線と路上バス停が削除されます。駅と車庫は保持されます。この操作は元に戻せません。",
   "AutoBusLines.UI.Settings.DeleteAll.Button": "すべて削除",
   "AutoBusLines.UI.Settings.Footer": "Auto Bus Lines v{0} · Cities: Skylines II",
-
   "AutoBusLines.UI.Plan.Analyzing.Title": "街を分析してルートを計画中...",
   "AutoBusLines.UI.Plan.Building.Title": "交通網を建設中...",
   "AutoBusLines.UI.Plan.None.Title": "有効な路線プランがありません",
@@ -114,12 +106,10 @@
   "AutoBusLines.UI.Plan.Calculate": "路線プランを計算",
   "AutoBusLines.UI.Progress.Planning": "道路網を分析しバス幹線ルートを計算中...",
   "AutoBusLines.UI.Progress.Building": "交通網を建設中...",
-
   "AutoBusLines.UI.Stats.SelectedLines": "選択済み路線",
   "AutoBusLines.UI.Stats.ActiveStops": "有効バス停",
   "AutoBusLines.UI.Stats.Coverage": "総距離",
   "AutoBusLines.UI.Stats.DistanceKm": "{0} km",
-
   "AutoBusLines.UI.Action.NewPlan.Tooltip": "別の幹線組み合わせで代替レイアウトを計算します",
   "AutoBusLines.UI.Action.NewPlan": "別プラン",
   "AutoBusLines.UI.Action.Settings.Tooltip": "設定を開いてバス停モデル、間隔、制約を調整します",
@@ -129,7 +119,6 @@
   "AutoBusLines.UI.Action.Building": "建設中...",
   "AutoBusLines.UI.Action.Planning": "計画中...",
   "AutoBusLines.UI.Action.BuildSelected": "選択を建設 ({0})",
-
   "AutoBusLines.UI.Route.Summary": "{0} バス停 · {1} km",
   "AutoBusLines.UI.Stop.Terminal": "ターミナル",
   "AutoBusLines.UI.Stop.Existing": "既存",
@@ -138,7 +127,6 @@
   "AutoBusLines.UI.Dialog.Cancel": "キャンセル",
   "AutoBusLines.UI.Error.Title": "UI 描画エラー",
   "AutoBusLines.UI.Error.Retry": "再試行",
-
   "AutoBusLines.Status.AllCity": "街全体",
   "AutoBusLines.Status.DistrictFallback": "地区 {0}",
   "AutoBusLines.Status.LineName": "{0} 系統",
@@ -183,5 +171,36 @@
   "AutoBusLines.Status.DistrictServed": "地区「{0}」内のすべてのバス停はすでに運行中の路線に含まれています。",
   "AutoBusLines.Status.CityServed": "すべての道路幹線とバス停はすでに {0} 本の運行路線でカバーされています。",
   "AutoBusLines.Status.DistrictNoLoops": "地区「{0}」内で有効な循環バス路線を閉じられませんでした。隣接道路を含めるかバス停を増やしてみてください。",
-  "AutoBusLines.Status.CityNoTours": "現在の道路網から有効なバスルートを形成できませんでした。"
+  "AutoBusLines.Status.CityNoTours": "現在の道路網から有効なバスルートを形成できませんでした。",
+  "AutoBusLines.UI.Fleet.GroupTitle": "バス車種・運賃設定",
+  "AutoBusLines.UI.Fleet.SummaryTitle": "バス車種・運賃",
+  "AutoBusLines.UI.Fleet.SummaryDesc": "バス: {0} · 運賃: {1}",
+  "AutoBusLines.UI.Fleet.ConfigureBtn": "設定",
+  "AutoBusLines.UI.Fleet.BusType.Title": "バス車両タイプ",
+  "AutoBusLines.UI.Fleet.BusType.Desc": "新規路線の車両を選択、または既存路線に一括適用します。",
+  "AutoBusLines.UI.Fleet.BusType.Auto": "自動（車庫デフォルト）",
+  "AutoBusLines.UI.Fleet.BusType.AutoDesc": "車庫が自動選択",
+  "AutoBusLines.UI.Fleet.BusType.CountSelected": "{0}車種を選択中",
+  "AutoBusLines.UI.Fleet.BusType.ResetAuto": "自動",
+  "AutoBusLines.UI.Fleet.BusType.Electric": "電気",
+  "AutoBusLines.UI.Fleet.BusType.Fuel": "燃料",
+  "AutoBusLines.UI.Fleet.BusType.CapacityEnergy": "定員 {0} · {1}",
+  "AutoBusLines.UI.Fleet.Price.Title": "乗車運賃",
+  "AutoBusLines.UI.Fleet.Price.Desc": "新規路線の標準運賃を設定、または既存路線に一括適用します。",
+  "AutoBusLines.UI.Fleet.Price.Free": "無料 ($0)",
+  "AutoBusLines.UI.Fleet.DistrictHint": "一括適用の対象地区",
+  "AutoBusLines.UI.Fleet.ApplyBus.Title": "既存路線にバス車種を適用",
+  "AutoBusLines.UI.Fleet.ApplyBus.Desc": "{0} の稼働中バス路線を {1} に更新します。",
+  "AutoBusLines.UI.Fleet.ApplyBus.ConfirmTitle": "既存路線にバス車種を適用",
+  "AutoBusLines.UI.Fleet.ApplyBus.ConfirmMsg": "「{0}」内の稼働中バス路線を「{1}」に切り替えますか？",
+  "AutoBusLines.UI.Fleet.ApplyPrice.Title": "既存路線に運賃を適用",
+  "AutoBusLines.UI.Fleet.ApplyPrice.Desc": "{1} 内の稼働中バス路線の運賃を {0} に設定します。",
+  "AutoBusLines.UI.Fleet.Apply.Button": "適用",
+  "AutoBusLines.Status.AppliedBusType": "{1} の {0} 路線でバス車種を更新しました。",
+  "AutoBusLines.Status.AppliedTicketPrice": "{2} の {1} 路線で運賃を {0} に更新しました。",
+  "AutoBusLines.Status.AppliedBoth": "{2} の {1} 路線でバス車種と運賃（{0}）を更新しました。",
+  "AutoBusLines.Status.NoMatchingLines": "{0} 内に稼働中のバス路線が見つかりません。",
+  "AutoBusLines.Status.FreeFare": "無料 ($0)",
+  "AutoBusLines.UI.Fleet.BusType.NeedsDepotUpgrade": "電気車庫アップグレード要",
+  "AutoBusLines.Status.BusRequiresDepotUpgrade": "選択した車種には電気バス車庫のアップグレードが必要です。"
 }

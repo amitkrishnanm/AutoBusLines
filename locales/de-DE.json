@@ -6,7 +6,6 @@
   "Settings.HowToUse.Label": "1. DEPOT ODER TERMINAL BAUEN:\n   Platziere mindestens ein Busdepot oder einen Busbahnhof in deiner Stadt, damit Busse eine Betriebsbasis haben.\n\n2. NAHVERKEHRSPLANER ÖFFNEN:\n   Klicke auf das sechseckige Chirper-Symbol (Universelles Mod-Menü) unten rechts und wähle das Bus-Symbol von Auto Bus Lines.\n\n3. NETZWERK-EINSTELLUNGEN ANPASSEN:\n   Passe im Tab 'Einstellungen' den Haltestellenabstand (Ausgewogen, Dicht, Ultra, Gering oder Benutzerdefiniert), das bevorzugte Haltestellenmodell und die Liniengrößen an.\n\n4. ROUTEN PRÜFEN & VORSCHAU:\n   Klicke auf 'Plan berechnen' oder 'Neuer Plan', um einen Routenvorschlag auf der Karte anzuzeigen. Einzelne Haltestellen oder ganze Linien lassen sich umschalten und per Klick fokussieren.\n\n5. BUSLINIEN BAUEN:\n   Klicke auf 'Ausgewählte bauen', um das aktive Busnetz in deiner Stadt zu errichten!\n\n6. WARTUNG & REPARATUR:\n   Wenn du Straßen umbaust oder Kreuzungen abreißt, öffne 'Einstellungen' und klicke auf 'Defekte Buslinien reparieren' oder 'Alle Linien & Haltestellen löschen' (Warnung: löscht ALLE Buslinien und Haltestellen stadtweit, auch manuelle).",
   "Settings.ModVersion.Label": "Version",
   "Settings.ModVersion.Desc": "Aktuell installierte Release-Version der Auto Bus Lines Mod.",
-
   "AutoBusLines.UI.Menu.Tooltip": "Auto Bus Lines — Planungsmodus",
   "AutoBusLines.UI.Toolbar.Title": "Auto Bus Lines Nahverkehrsplaner",
   "AutoBusLines.UI.Header.Title": "Auto Bus Lines",
@@ -14,19 +13,16 @@
   "AutoBusLines.UI.Tab.Lines": "Linien",
   "AutoBusLines.UI.Tab.Stops": "Haltestellen",
   "AutoBusLines.UI.Tab.Settings": "Einstellungen",
-
   "AutoBusLines.UI.District.Label": "Stadtviertel-Bereich",
   "AutoBusLines.UI.District.AllCity": "Ganze Stadt",
   "AutoBusLines.UI.District.Hint.Stops": "Haltestellenplatzierung und -bereinigung auf ein Viertel oder die ganze Stadt beschränken",
   "AutoBusLines.UI.District.Hint.Plan": "Ein bestimmtes Stadtviertel oder die ganze Stadt für die Planung wählen",
   "AutoBusLines.UI.District.Hint.Current": "Aktuell gewähltes Stadtviertel für geplante Linien",
-
   "AutoBusLines.UI.Density.Balanced": "Ausgewogen",
   "AutoBusLines.UI.Density.Dense": "Dicht",
   "AutoBusLines.UI.Density.Ultra": "Ultra",
   "AutoBusLines.UI.Density.Low": "Gering",
   "AutoBusLines.UI.Density.Custom": "Benutzerdef.",
-
   "AutoBusLines.UI.Prefab.Active": "Aktiv",
   "AutoBusLines.UI.Prefab.Models": "Haltestellenmodelle",
   "AutoBusLines.UI.Prefab.AllSelectedMix": "Alle gewählt (Zufallsmix)",
@@ -35,7 +31,6 @@
   "AutoBusLines.UI.Prefab.SelectAll": "Alle wählen",
   "AutoBusLines.UI.Prefab.Desc": "Wähle aus, welche Haltestellenmodelle gebaut werden sollen. Mehrere Auswahlen werden zufällig gemischt.",
   "AutoBusLines.UI.Prefab.CustomSubtitle": "Benutzerdef. Mod-Haltestelle",
-
   "AutoBusLines.UI.StopModel.All.Title": "Alle Modelle (Zufällig)",
   "AutoBusLines.UI.StopModel.All.Subtitle": "Zufällige Mischung",
   "AutoBusLines.UI.StopModel.EU_BusStop01.Title": "EU-Bushaltestellenschild",
@@ -52,7 +47,6 @@
   "AutoBusLines.UI.StopModel.NA_BusStopBicycle01.Subtitle": "Unterstand & eckige Fahrradständer",
   "AutoBusLines.UI.StopModel.Pack7-BusStop01.Title": "Moderner Holzunterstand",
   "AutoBusLines.UI.StopModel.Pack7-BusStop01.Subtitle": "Geschwungenes Holzbanddach",
-
   "AutoBusLines.UI.Stops.Banner": "Erstelle Haltestellen entlang von Straßen ohne Linien zu zeichnen oder Depots zu benötigen. Platziere Haltestellen und weise später manuell Linien zu.",
   "AutoBusLines.UI.Stops.TargetDistrict": "Zielviertel / Bereich",
   "AutoBusLines.UI.Stops.DensityGroup": "Haltestellendichte & -abstand",
@@ -73,7 +67,6 @@
   "AutoBusLines.UI.Stops.Clear.ConfirmTitle": "Ungenutzte Haltestellen entfernen",
   "AutoBusLines.UI.Stops.Clear.ConfirmMsg": "Alle Straßenrand-Bushaltestellen in \"{0}\" entfernen, die keiner Linie zugewiesen sind? Bahnhöfe und Depots bleiben erhalten.",
   "AutoBusLines.UI.Stops.Clear.Button": "Ungenutzte löschen",
-
   "AutoBusLines.UI.Settings.Appearance": "Linienoptik & Farben",
   "AutoBusLines.UI.Settings.ColorScheme": "Linien-Farbschema",
   "AutoBusLines.UI.Settings.ColorScheme.Desc": "'Nach Station' gruppiert Linien je Terminal. 'Zufälliger Regenbogen' vergibt bunte Farben.",
@@ -101,7 +94,6 @@
   "AutoBusLines.UI.Settings.DeleteAll.ConfirmMsg": "Warnung: Diese Aktion löscht ALLE Buslinien und Straßenrand-Haltestellen in deiner Stadt, einschließlich manuell erstellter. Bahnhöfe und Depots bleiben erhalten. Dies kann nicht rückgängig gemacht werden.",
   "AutoBusLines.UI.Settings.DeleteAll.Button": "Alle löschen",
   "AutoBusLines.UI.Settings.Footer": "Auto Bus Lines v{0} · Cities: Skylines II",
-
   "AutoBusLines.UI.Plan.Analyzing.Title": "Analysiere Stadt & plane Routen...",
   "AutoBusLines.UI.Plan.Building.Title": "Baue Nahverkehrsnetz...",
   "AutoBusLines.UI.Plan.None.Title": "Kein aktiver Nahverkehrsplan",
@@ -114,12 +106,10 @@
   "AutoBusLines.UI.Plan.Calculate": "Nahverkehrsplan berechnen",
   "AutoBusLines.UI.Progress.Planning": "Analysiere Straßennetz und berechne Buskorridore...",
   "AutoBusLines.UI.Progress.Building": "Baue Nahverkehrsnetz...",
-
   "AutoBusLines.UI.Stats.SelectedLines": "Gewählte Linien",
   "AutoBusLines.UI.Stats.ActiveStops": "Aktive Haltestellen",
   "AutoBusLines.UI.Stats.Coverage": "Abdeckung",
   "AutoBusLines.UI.Stats.DistanceKm": "{0} km",
-
   "AutoBusLines.UI.Action.NewPlan.Tooltip": "Alternatives Layout mit anderer Korridor-Paarung berechnen",
   "AutoBusLines.UI.Action.NewPlan": "Neuer Plan",
   "AutoBusLines.UI.Action.Settings.Tooltip": "Einstellungen öffnen für Modelle, Abstände und Limits",
@@ -129,7 +119,6 @@
   "AutoBusLines.UI.Action.Building": "Wird gebaut...",
   "AutoBusLines.UI.Action.Planning": "Plane...",
   "AutoBusLines.UI.Action.BuildSelected": "Ausgewählte bauen ({0})",
-
   "AutoBusLines.UI.Route.Summary": "{0} Haltestellen · {1} km",
   "AutoBusLines.UI.Stop.Terminal": "Terminal",
   "AutoBusLines.UI.Stop.Existing": "Vorhanden",
@@ -138,7 +127,6 @@
   "AutoBusLines.UI.Dialog.Cancel": "Abbrechen",
   "AutoBusLines.UI.Error.Title": "UI-Darstellungsfehler",
   "AutoBusLines.UI.Error.Retry": "Erneut versuchen",
-
   "AutoBusLines.Status.AllCity": "Ganze Stadt",
   "AutoBusLines.Status.DistrictFallback": "Stadtviertel {0}",
   "AutoBusLines.Status.LineName": "Linie {0}",
@@ -183,5 +171,36 @@
   "AutoBusLines.Status.DistrictServed": "Alle Haltestellen in '{0}' werden bereits von aktiven Buslinien bedient.",
   "AutoBusLines.Status.CityServed": "Alle Korridore und Haltestellen werden bereits von {0} aktiven Buslinien abgedeckt.",
   "AutoBusLines.Status.DistrictNoLoops": "In '{0}' konnten keine gültigen Ringlinien geschlossen werden. Erweitere den Bereich oder platziere mehr Haltestellen.",
-  "AutoBusLines.Status.CityNoTours": "Aus dem Straßennetz konnten keine gültigen Bustouren gebildet werden."
+  "AutoBusLines.Status.CityNoTours": "Aus dem Straßennetz konnten keine gültigen Bustouren gebildet werden.",
+  "AutoBusLines.UI.Fleet.GroupTitle": "Bustyp & Fahrpreis",
+  "AutoBusLines.UI.Fleet.SummaryTitle": "Bustyp & Fahrpreis",
+  "AutoBusLines.UI.Fleet.SummaryDesc": "Bus: {0} · Fahrpreis: {1}",
+  "AutoBusLines.UI.Fleet.ConfigureBtn": "Anpassen",
+  "AutoBusLines.UI.Fleet.BusType.Title": "Bus-Fahrzeugtyp",
+  "AutoBusLines.UI.Fleet.BusType.Desc": "Busmodelle für neue Linien wählen oder auf bestehende anwenden.",
+  "AutoBusLines.UI.Fleet.BusType.Auto": "Auto (Depot-Standard)",
+  "AutoBusLines.UI.Fleet.BusType.AutoDesc": "Depot entscheidet",
+  "AutoBusLines.UI.Fleet.BusType.CountSelected": "{0} Modelle gewählt",
+  "AutoBusLines.UI.Fleet.BusType.ResetAuto": "Auto",
+  "AutoBusLines.UI.Fleet.BusType.Electric": "Elektro",
+  "AutoBusLines.UI.Fleet.BusType.Fuel": "Kraftstoff",
+  "AutoBusLines.UI.Fleet.BusType.CapacityEnergy": "{0} Pers. · {1}",
+  "AutoBusLines.UI.Fleet.Price.Title": "Fahrpreis",
+  "AutoBusLines.UI.Fleet.Price.Desc": "Standardpreis für neue Linien oder auf bestehende anwenden.",
+  "AutoBusLines.UI.Fleet.Price.Free": "Kostenlos ($0)",
+  "AutoBusLines.UI.Fleet.DistrictHint": "Zielbezirk für Massenänderungen",
+  "AutoBusLines.UI.Fleet.ApplyBus.Title": "Bustyp auf bestehende Linien anwenden",
+  "AutoBusLines.UI.Fleet.ApplyBus.Desc": "Aktive Buslinien in {0} auf {1} umstellen.",
+  "AutoBusLines.UI.Fleet.ApplyBus.ConfirmTitle": "Bustyp auf bestehende Linien anwenden",
+  "AutoBusLines.UI.Fleet.ApplyBus.ConfirmMsg": "Aktive Buslinien in \"{0}\" auf \"{1}\" umstellen?",
+  "AutoBusLines.UI.Fleet.ApplyPrice.Title": "Fahrpreis auf bestehende Linien anwenden",
+  "AutoBusLines.UI.Fleet.ApplyPrice.Desc": "Fahrpreis auf aktiven Buslinien in {1} auf {0} setzen.",
+  "AutoBusLines.UI.Fleet.Apply.Button": "Anwenden",
+  "AutoBusLines.Status.AppliedBusType": "Bustyp bei {0} Linien in {1} aktualisiert.",
+  "AutoBusLines.Status.AppliedTicketPrice": "Fahrpreis bei {1} Linien in {2} auf {0} aktualisiert.",
+  "AutoBusLines.Status.AppliedBoth": "Bustyp und Fahrpreis ({0}) bei {1} Linien in {2} aktualisiert.",
+  "AutoBusLines.Status.NoMatchingLines": "Keine aktiven Buslinien in {0} gefunden.",
+  "AutoBusLines.Status.FreeFare": "Kostenlos ($0)",
+  "AutoBusLines.UI.Fleet.BusType.NeedsDepotUpgrade": "Elektro-Depot nötig",
+  "AutoBusLines.Status.BusRequiresDepotUpgrade": "Gewählter Bustyp erfordert ein Elektrobus-Depot-Upgrade."
 }

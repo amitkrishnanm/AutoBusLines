@@ -986,6 +986,16 @@
     border-color: #63b3ed;
     box-shadow: 0 4rem 12rem rgba(0, 0, 0, 0.5);
   }
+
+  &.prefabDisabled {
+    opacity: 0.48;
+    cursor: not-allowed;
+
+    &:hover {
+      background: rgba(0, 0, 0, 0.45);
+      border-color: rgba(255, 255, 255, 0.08);
+    }
+  }
 }
 
 .prefabThumbnail {
@@ -1119,6 +1129,13 @@
     color: #ecc94b;
     background: rgba(236, 201, 75, 0.15);
     border-color: rgba(236, 201, 75, 0.3);
+  }
+
+  &.prefabTagWarning {
+    color: #feb2b2;
+    background: rgba(220, 38, 38, 0.22);
+    border-color: rgba(248, 113, 113, 0.45);
+    font-weight: 600;
   }
 }
 

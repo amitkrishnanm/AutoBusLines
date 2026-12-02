@@ -6,7 +6,6 @@
   "Settings.HowToUse.Label": "1. 建造車庫或轉運站：\n   在城市中至少建造一座公車車庫或公車客運總站，讓公車有營運基地。\n\n2. 開啟公車規劃器：\n   點擊螢幕右下角的六邊形 Chirper 圖示（通用 Mod 選單），選擇「自動公車路線」的公車圖示。\n\n3. 設定路網偏好：\n   在「設定」分頁中調整站距（均衡、密集、超密、稀疏或自訂）、選擇喜歡的公車站牌／候車亭模型，並設定路線規模。\n\n4. 預覽並檢查路線：\n   點擊「計算公車規劃」或「新方案」產生路線提案，地圖上會即時顯示路線走向。您可以單獨停用站點或整條路線，點擊站點可將鏡頭移動過去。\n\n5. 建造公車路線：\n   點擊「建造所選路線」，在城市中實際建造啟用的公車路網！\n\n6. 維護與修復：\n   若您修改了道路或拆除了路口，請開啟「設定」分頁點擊「修復損壞的公車路線」重新尋路，或點擊「刪除所有路線與站點」（警告：會刪除全城所有公車路線與路邊站點，包含手動建立的路線）從頭開始。",
   "Settings.ModVersion.Label": "版本",
   "Settings.ModVersion.Desc": "目前已安裝的自動公車路線 Mod 版本。",
-
   "AutoBusLines.UI.Menu.Tooltip": "自動公車路線 — 規劃模式",
   "AutoBusLines.UI.Toolbar.Title": "自動公車路線規劃器",
   "AutoBusLines.UI.Header.Title": "自動公車路線",
@@ -14,19 +13,16 @@
   "AutoBusLines.UI.Tab.Lines": "路線",
   "AutoBusLines.UI.Tab.Stops": "站點",
   "AutoBusLines.UI.Tab.Settings": "設定",
-
   "AutoBusLines.UI.District.Label": "區域範圍",
   "AutoBusLines.UI.District.AllCity": "全城",
   "AutoBusLines.UI.District.Hint.Stops": "將站點放置與清理限定在指定行政區或全城範圍",
   "AutoBusLines.UI.District.Hint.Plan": "選擇要規劃路線的行政區，或規劃全城",
   "AutoBusLines.UI.District.Hint.Current": "目前規劃路線所限定的行政區",
-
   "AutoBusLines.UI.Density.Balanced": "均衡",
   "AutoBusLines.UI.Density.Dense": "密集",
   "AutoBusLines.UI.Density.Ultra": "超密",
   "AutoBusLines.UI.Density.Low": "稀疏",
   "AutoBusLines.UI.Density.Custom": "自訂",
-
   "AutoBusLines.UI.Prefab.Active": "已啟用",
   "AutoBusLines.UI.Prefab.Models": "公車站模型",
   "AutoBusLines.UI.Prefab.AllSelectedMix": "已全選（隨機混合）",
@@ -35,7 +31,6 @@
   "AutoBusLines.UI.Prefab.SelectAll": "全選",
   "AutoBusLines.UI.Prefab.Desc": "選擇要生成的公車站模型。多選時將沿路線隨機混合放置。",
   "AutoBusLines.UI.Prefab.CustomSubtitle": "自訂 Mod 站點",
-
   "AutoBusLines.UI.StopModel.All.Title": "全部模型（隨機）",
   "AutoBusLines.UI.StopModel.All.Subtitle": "隨機混合",
   "AutoBusLines.UI.StopModel.EU_BusStop01.Title": "歐式公車站牌",
@@ -52,7 +47,6 @@
   "AutoBusLines.UI.StopModel.NA_BusStopBicycle01.Subtitle": "候車亭與方形自行車架",
   "AutoBusLines.UI.StopModel.Pack7-BusStop01.Title": "現代風格候車亭",
   "AutoBusLines.UI.StopModel.Pack7-BusStop01.Subtitle": "弧形木質飄帶頂棚",
-
   "AutoBusLines.UI.Stops.Banner": "沿街道生成路邊公車站，不繪製公車路線，也不需要公車車庫。先在區域內放好站點，之後隨時手動指派路線。",
   "AutoBusLines.UI.Stops.TargetDistrict": "目標行政區／範圍",
   "AutoBusLines.UI.Stops.DensityGroup": "站點密度與站距",
@@ -73,7 +67,6 @@
   "AutoBusLines.UI.Stops.Clear.ConfirmTitle": "清理未使用的公車站",
   "AutoBusLines.UI.Stops.Clear.ConfirmMsg": "確定要移除「{0}」中所有未指派給任何公車路線的路邊公車站嗎？車站與車庫將會保留。",
   "AutoBusLines.UI.Stops.Clear.Button": "清理未使用",
-
   "AutoBusLines.UI.Settings.Appearance": "路線外觀與配色",
   "AutoBusLines.UI.Settings.ColorScheme": "路線配色方案",
   "AutoBusLines.UI.Settings.ColorScheme.Desc": "「依車站」會依樞紐／總站為路線分組配色；「隨機彩虹」會指派各不相同的鮮明色彩。",
@@ -101,7 +94,6 @@
   "AutoBusLines.UI.Settings.DeleteAll.ConfirmMsg": "警告：此操作會刪除城市中所有的公車路線和路邊公車站，包含您手動建立的路線和站點。車站與車庫將會保留。此操作無法復原。",
   "AutoBusLines.UI.Settings.DeleteAll.Button": "全部刪除",
   "AutoBusLines.UI.Settings.Footer": "自動公車路線 v{0} · 大都會：天際線 II",
-
   "AutoBusLines.UI.Plan.Analyzing.Title": "正在分析城市並規劃路線...",
   "AutoBusLines.UI.Plan.Building.Title": "正在建造公車路網...",
   "AutoBusLines.UI.Plan.None.Title": "尚無活動公車規劃",
@@ -114,12 +106,10 @@
   "AutoBusLines.UI.Plan.Calculate": "計算公車規劃",
   "AutoBusLines.UI.Progress.Planning": "正在分析路網並計算公車走廊...",
   "AutoBusLines.UI.Progress.Building": "正在建造公車路網...",
-
   "AutoBusLines.UI.Stats.SelectedLines": "已選路線",
   "AutoBusLines.UI.Stats.ActiveStops": "啟用站點",
   "AutoBusLines.UI.Stats.Coverage": "覆蓋里程",
   "AutoBusLines.UI.Stats.DistanceKm": "{0} 公里",
-
   "AutoBusLines.UI.Action.NewPlan.Tooltip": "使用不同的走廊配對重新計算替代方案",
   "AutoBusLines.UI.Action.NewPlan": "新方案",
   "AutoBusLines.UI.Action.Settings.Tooltip": "開啟設定以調整站點模型、站距與限制條件",
@@ -129,7 +119,6 @@
   "AutoBusLines.UI.Action.Building": "建造中...",
   "AutoBusLines.UI.Action.Planning": "規劃中...",
   "AutoBusLines.UI.Action.BuildSelected": "建造所選（{0}）",
-
   "AutoBusLines.UI.Route.Summary": "{0} 站 · {1} 公里",
   "AutoBusLines.UI.Stop.Terminal": "總站",
   "AutoBusLines.UI.Stop.Existing": "既有",
@@ -138,7 +127,6 @@
   "AutoBusLines.UI.Dialog.Cancel": "取消",
   "AutoBusLines.UI.Error.Title": "介面渲染錯誤",
   "AutoBusLines.UI.Error.Retry": "重試",
-
   "AutoBusLines.Status.AllCity": "全城",
   "AutoBusLines.Status.DistrictFallback": "行政區 {0}",
   "AutoBusLines.Status.LineName": "{0} 號線",
@@ -183,5 +171,36 @@
   "AutoBusLines.Status.DistrictServed": "行政區「{0}」中的所有站點均已由營運中的公車路線服務。",
   "AutoBusLines.Status.CityServed": "所有道路走廊與站點均已被 {0} 條營運中的公車路線覆蓋。",
   "AutoBusLines.Status.DistrictNoLoops": "無法在行政區「{0}」內閉合出有效的公車環線。請嘗試納入相鄰道路或放置更多站點。",
-  "AutoBusLines.Status.CityNoTours": "無法從目前路網組成有效的公車路線。"
+  "AutoBusLines.Status.CityNoTours": "無法從目前路網組成有效的公車路線。",
+  "AutoBusLines.UI.Fleet.GroupTitle": "巴士型號與票價",
+  "AutoBusLines.UI.Fleet.SummaryTitle": "巴士型號與票價",
+  "AutoBusLines.UI.Fleet.SummaryDesc": "車輛：{0} · 票價：{1}",
+  "AutoBusLines.UI.Fleet.ConfigureBtn": "設定",
+  "AutoBusLines.UI.Fleet.BusType.Title": "巴士車輛型號",
+  "AutoBusLines.UI.Fleet.BusType.Desc": "為新路線選擇車型，或套用至現有路線。",
+  "AutoBusLines.UI.Fleet.BusType.Auto": "自動（車廠預設）",
+  "AutoBusLines.UI.Fleet.BusType.AutoDesc": "由車廠分配",
+  "AutoBusLines.UI.Fleet.BusType.CountSelected": "已選 {0} 種車型",
+  "AutoBusLines.UI.Fleet.BusType.ResetAuto": "自動",
+  "AutoBusLines.UI.Fleet.BusType.Electric": "電動",
+  "AutoBusLines.UI.Fleet.BusType.Fuel": "燃油",
+  "AutoBusLines.UI.Fleet.BusType.CapacityEnergy": "載客 {0} · {1}",
+  "AutoBusLines.UI.Fleet.Price.Title": "車票價格",
+  "AutoBusLines.UI.Fleet.Price.Desc": "新路線預設票價，或套用至現有路線。",
+  "AutoBusLines.UI.Fleet.Price.Free": "免費 ($0)",
+  "AutoBusLines.UI.Fleet.DistrictHint": "批次更新的目標行政區",
+  "AutoBusLines.UI.Fleet.ApplyBus.Title": "將車型套用至現有路線",
+  "AutoBusLines.UI.Fleet.ApplyBus.Desc": "將 {0} 中的巴士路線更新為 {1}。",
+  "AutoBusLines.UI.Fleet.ApplyBus.ConfirmTitle": "將車型套用至現有路線",
+  "AutoBusLines.UI.Fleet.ApplyBus.ConfirmMsg": "確定將「{0}」中的營運巴士路線切換為「{1}」嗎？",
+  "AutoBusLines.UI.Fleet.ApplyPrice.Title": "將票價套用至現有路線",
+  "AutoBusLines.UI.Fleet.ApplyPrice.Desc": "將 {1} 中的巴士路線票價設為 {0}。",
+  "AutoBusLines.UI.Fleet.Apply.Button": "套用",
+  "AutoBusLines.Status.AppliedBusType": "已更新 {1} 中 {0} 條路線的巴士型號。",
+  "AutoBusLines.Status.AppliedTicketPrice": "已將 {2} 中 {1} 條路線的車票價格更新為 {0}。",
+  "AutoBusLines.Status.AppliedBoth": "已更新 {2} 中 {1} 條路線的巴士型號與票價（{0}）。",
+  "AutoBusLines.Status.NoMatchingLines": "在 {0} 中未找到營運中的巴士路線。",
+  "AutoBusLines.Status.FreeFare": "免費 ($0)",
+  "AutoBusLines.UI.Fleet.BusType.NeedsDepotUpgrade": "需電動巴士車廠升級",
+  "AutoBusLines.Status.BusRequiresDepotUpgrade": "所選車型需要車廠安裝電動巴士升級模組。"
 }

@@ -6,7 +6,6 @@
   "Settings.HowToUse.Label": "1. ZBUDUJ ZAJEZDNIĘ LUB DWORZEC:\n   Postaw w mieście co najmniej jedną zajezdnię autobusową lub dworzec autobusowy, aby autobusy miały bazę operacyjną.\n\n2. OTWÓRZ PLANER TRANSPORTU:\n   Kliknij sześciokątną ikonę Chirpera (uniwersalne menu modów) w prawym dolnym rogu ekranu i wybierz ikonę autobusu Auto Bus Lines.\n\n3. DOSTOSUJ PREFERENCJE SIECI:\n   W zakładce Ustawienia dopasuj odstępy przystanków (Zrównoważone, Gęste, Ultra, Niskie lub Własne), wybierz modele wiat/znaków i określ rozmiar linii.\n\n4. PODGLĄD I KONTROLA TRAS:\n   Kliknij 'Oblicz plan' lub 'Nowy plan', aby zobaczyć propozycję tras na mapie. Możesz włączać/wyłączać pojedyncze przystanki lub całe linie oraz wycentrować kamerę na przystanku.\n\n5. ZBUDUJ LINIE:\n   Kliknij 'Zbuduj wybrane', aby utworzyć aktywną sieć autobusową w mieście!\n\n6. KONSERWACJA I NAPRAWA:\n   Po przebudowie dróg lub skrzyżowań otwórz Ustawienia i kliknij 'Napraw uszkodzone linie' lub 'Usuń wszystkie linie i przystanki' (uwaga: usuwa WSZYSTKIE linie i przydrożne przystanki w mieście, także ręczne).",
   "Settings.ModVersion.Label": "Wersja",
   "Settings.ModVersion.Desc": "Aktualnie zainstalowana wersja moda Auto Bus Lines.",
-
   "AutoBusLines.UI.Menu.Tooltip": "Auto Bus Lines — Tryb planowania",
   "AutoBusLines.UI.Toolbar.Title": "Planer linii Auto Bus Lines",
   "AutoBusLines.UI.Header.Title": "Auto Bus Lines",
@@ -14,19 +13,16 @@
   "AutoBusLines.UI.Tab.Lines": "Linie",
   "AutoBusLines.UI.Tab.Stops": "Przystanki",
   "AutoBusLines.UI.Tab.Settings": "Ustawienia",
-
   "AutoBusLines.UI.District.Label": "Zakres dzielnicy",
   "AutoBusLines.UI.District.AllCity": "Całe miasto",
   "AutoBusLines.UI.District.Hint.Stops": "Ogranicz rozmieszczanie i czyszczenie przystanków do dzielnicy lub całego miasta",
   "AutoBusLines.UI.District.Hint.Plan": "Wybierz konkretną dzielnicę lub zaplanuj całe miasto",
   "AutoBusLines.UI.District.Hint.Current": "Aktualnie wybrana dzielnica dla planowanych linii",
-
   "AutoBusLines.UI.Density.Balanced": "Zrównoważ.",
   "AutoBusLines.UI.Density.Dense": "Gęste",
   "AutoBusLines.UI.Density.Ultra": "Ultra",
   "AutoBusLines.UI.Density.Low": "Niskie",
   "AutoBusLines.UI.Density.Custom": "Własne",
-
   "AutoBusLines.UI.Prefab.Active": "Aktywny",
   "AutoBusLines.UI.Prefab.Models": "Modele przystanków",
   "AutoBusLines.UI.Prefab.AllSelectedMix": "Wszystkie (Losowy miks)",
@@ -35,7 +31,6 @@
   "AutoBusLines.UI.Prefab.SelectAll": "Zaznacz wszystkie",
   "AutoBusLines.UI.Prefab.Desc": "Wybierz modele przystanków do stawiania. Wybór wielu modeli spowoduje ich losowe mieszanie na trasach.",
   "AutoBusLines.UI.Prefab.CustomSubtitle": "Własny przystanek moda",
-
   "AutoBusLines.UI.StopModel.All.Title": "Wszystkie modele (Losowo)",
   "AutoBusLines.UI.StopModel.All.Subtitle": "Losowa mieszanka",
   "AutoBusLines.UI.StopModel.EU_BusStop01.Title": "Słupek przystankowy UE",
@@ -52,7 +47,6 @@
   "AutoBusLines.UI.StopModel.NA_BusStopBicycle01.Subtitle": "Wiata i kwadratowe stojaki",
   "AutoBusLines.UI.StopModel.Pack7-BusStop01.Title": "Współczesna wiata",
   "AutoBusLines.UI.StopModel.Pack7-BusStop01.Subtitle": "Gięty drewniany dach wstęgowy",
-
   "AutoBusLines.UI.Stops.Banner": "Generuj przydrożne przystanki autobusowe wzdłuż ulic bez wyznaczania linii i bez wymogu zajezdni. Rozmieść przystanki w dzielnicy i przypisz linie ręcznie w dowolnym momencie.",
   "AutoBusLines.UI.Stops.TargetDistrict": "Docelowa dzielnica / obszar",
   "AutoBusLines.UI.Stops.DensityGroup": "Gęstość i odstępy przystanków",
@@ -73,7 +67,6 @@
   "AutoBusLines.UI.Stops.Clear.ConfirmTitle": "Usuń nieużywane przystanki",
   "AutoBusLines.UI.Stops.Clear.ConfirmMsg": "Usunąć wszystkie przydrożne przystanki w „{0}” nieprzypisane obecnie do żadnej linii? Dworce i zajezdnie zostaną zachowane.",
   "AutoBusLines.UI.Stops.Clear.Button": "Usuń nieużywane",
-
   "AutoBusLines.UI.Settings.Appearance": "Wygląd i kolory linii",
   "AutoBusLines.UI.Settings.ColorScheme": "Schemat kolorów linii",
   "AutoBusLines.UI.Settings.ColorScheme.Desc": "„Wg stacji” grupuje kolory według węzła/dworca. „Losowa tęcza” przydziela różne kolory.",
@@ -101,7 +94,6 @@
   "AutoBusLines.UI.Settings.DeleteAll.ConfirmMsg": "Uwaga: ta operacja usunie WSZYSTKIE linie autobusowe i przydrożne przystanki w mieście, w tym utworzone ręcznie. Dworce i zajezdnie zostaną zachowane. Tej operacji nie można cofnąć.",
   "AutoBusLines.UI.Settings.DeleteAll.Button": "Usuń wszystko",
   "AutoBusLines.UI.Settings.Footer": "Auto Bus Lines v{0} · Cities: Skylines II",
-
   "AutoBusLines.UI.Plan.Analyzing.Title": "Analizowanie miasta i planowanie tras...",
   "AutoBusLines.UI.Plan.Building.Title": "Budowanie sieci komunikacji...",
   "AutoBusLines.UI.Plan.None.Title": "Brak aktywnego planu sieci",
@@ -114,12 +106,10 @@
   "AutoBusLines.UI.Plan.Calculate": "Oblicz plan transportu",
   "AutoBusLines.UI.Progress.Planning": "Analizowanie sieci dróg i obliczanie korytarzy...",
   "AutoBusLines.UI.Progress.Building": "Budowanie sieci komunikacji...",
-
   "AutoBusLines.UI.Stats.SelectedLines": "Wybrane linie",
   "AutoBusLines.UI.Stats.ActiveStops": "Aktywne przyst.",
   "AutoBusLines.UI.Stats.Coverage": "Zasięg",
   "AutoBusLines.UI.Stats.DistanceKm": "{0} km",
-
   "AutoBusLines.UI.Action.NewPlan.Tooltip": "Oblicz alternatywny układ z innymi parami korytarzy",
   "AutoBusLines.UI.Action.NewPlan": "Nowy plan",
   "AutoBusLines.UI.Action.Settings.Tooltip": "Otwórz Ustawienia, aby zmienić modele, odstępy i limity",
@@ -129,7 +119,6 @@
   "AutoBusLines.UI.Action.Building": "Budowanie...",
   "AutoBusLines.UI.Action.Planning": "Planowanie...",
   "AutoBusLines.UI.Action.BuildSelected": "Zbuduj wybrane ({0})",
-
   "AutoBusLines.UI.Route.Summary": "{0} przyst. · {1} km",
   "AutoBusLines.UI.Stop.Terminal": "Dworzec",
   "AutoBusLines.UI.Stop.Existing": "Istniejący",
@@ -138,7 +127,6 @@
   "AutoBusLines.UI.Dialog.Cancel": "Anuluj",
   "AutoBusLines.UI.Error.Title": "Błąd renderowania UI",
   "AutoBusLines.UI.Error.Retry": "Ponów",
-
   "AutoBusLines.Status.AllCity": "Całe miasto",
   "AutoBusLines.Status.DistrictFallback": "Dzielnica {0}",
   "AutoBusLines.Status.LineName": "Linia {0}",
@@ -183,5 +171,36 @@
   "AutoBusLines.Status.DistrictServed": "Wszystkie przystanki w dzielnicy „{0}” są już obsługiwane.",
   "AutoBusLines.Status.CityServed": "Wszystkie korytarze i przystanki są już obsługiwane przez {0} aktywnych linii.",
   "AutoBusLines.Status.DistrictNoLoops": "Nie udało się zamknąć poprawnych pętli w dzielnicy „{0}”. Spróbuj uwzględnić sąsiednie ulice lub dodać przystanki.",
-  "AutoBusLines.Status.CityNoTours": "Nie udało się utworzyć poprawnych tras autobusowych z sieci dróg."
+  "AutoBusLines.Status.CityNoTours": "Nie udało się utworzyć poprawnych tras autobusowych z sieci dróg.",
+  "AutoBusLines.UI.Fleet.GroupTitle": "Typ Autobusu i Cena Biletu",
+  "AutoBusLines.UI.Fleet.SummaryTitle": "Typ Autobusu i Bilet",
+  "AutoBusLines.UI.Fleet.SummaryDesc": "Autobus: {0} · Bilet: {1}",
+  "AutoBusLines.UI.Fleet.ConfigureBtn": "Konfiguruj",
+  "AutoBusLines.UI.Fleet.BusType.Title": "Model Autobusu",
+  "AutoBusLines.UI.Fleet.BusType.Desc": "Wybierz modele dla nowych linii lub zastosuj na istniejących.",
+  "AutoBusLines.UI.Fleet.BusType.Auto": "Auto (Domyślne zajezdni)",
+  "AutoBusLines.UI.Fleet.BusType.AutoDesc": "Decyduje zajezdnia",
+  "AutoBusLines.UI.Fleet.BusType.CountSelected": "Wybrano modeli: {0}",
+  "AutoBusLines.UI.Fleet.BusType.ResetAuto": "Auto",
+  "AutoBusLines.UI.Fleet.BusType.Electric": "Elektryczny",
+  "AutoBusLines.UI.Fleet.BusType.Fuel": "Spalinowy",
+  "AutoBusLines.UI.Fleet.BusType.CapacityEnergy": "{0} miejsc · {1}",
+  "AutoBusLines.UI.Fleet.Price.Title": "Cena Biletu",
+  "AutoBusLines.UI.Fleet.Price.Desc": "Domyślna cena dla nowych linii lub do zastosowania na istniejących.",
+  "AutoBusLines.UI.Fleet.Price.Free": "Darmowe ($0)",
+  "AutoBusLines.UI.Fleet.DistrictHint": "Docelowa dzielnica dla zmian zbiorczych",
+  "AutoBusLines.UI.Fleet.ApplyBus.Title": "Zastosuj Typ Autobusu do Istniejących Linii",
+  "AutoBusLines.UI.Fleet.ApplyBus.Desc": "Zaktualizuj aktywne linie autobusowe w {0} na {1}.",
+  "AutoBusLines.UI.Fleet.ApplyBus.ConfirmTitle": "Zastosuj Typ Autobusu do Istniejących Linii",
+  "AutoBusLines.UI.Fleet.ApplyBus.ConfirmMsg": "Przełączyć aktywne linie autobusowe w \"{0}\" na \"{1}\"?",
+  "AutoBusLines.UI.Fleet.ApplyPrice.Title": "Zastosuj Cenę Biletu do Istniejących Linii",
+  "AutoBusLines.UI.Fleet.ApplyPrice.Desc": "Ustaw cenę {0} na aktywnych liniach autobusowych w {1}.",
+  "AutoBusLines.UI.Fleet.Apply.Button": "Zastosuj",
+  "AutoBusLines.Status.AppliedBusType": "Zaktualizowano typ autobusu na {0} liniach w {1}.",
+  "AutoBusLines.Status.AppliedTicketPrice": "Zaktualizowano cenę biletu na {0} dla {1} linii w {2}.",
+  "AutoBusLines.Status.AppliedBoth": "Zaktualizowano tabor i cenę biletu ({0}) na {1} liniach w {2}.",
+  "AutoBusLines.Status.NoMatchingLines": "Nie znaleziono aktywnych linii autobusowych w {0}.",
+  "AutoBusLines.Status.FreeFare": "Darmowe ($0)",
+  "AutoBusLines.UI.Fleet.BusType.NeedsDepotUpgrade": "Wymaga zajezdni elektr.",
+  "AutoBusLines.Status.BusRequiresDepotUpgrade": "Wybrany autobus wymaga ulepszenia elektrycznego zajezdni."
 }

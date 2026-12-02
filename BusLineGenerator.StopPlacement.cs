@@ -2542,6 +2542,8 @@ namespace AutoBusLines
         public void UpdateDiscoveredPrefabs()
         {
             FindBusStopPrefabs(out _, out _);
+            UpdateDiscoveredBusVehicles();
+            RefreshTicketPriceConfig();
         }
 
         private string GetPrefabName(Entity e)

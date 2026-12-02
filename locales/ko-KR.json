@@ -6,7 +6,6 @@
   "Settings.HowToUse.Label": "1. 차고지 또는 터미널 건설:\n   버스가 운행할 수 있도록 도시에 버스 차고지 또는 여객 버스 터미널을 최소 1개 건설하세요.\n\n2. 노선 플래너 열기:\n   화면 오른쪽 하단의 육각형 Chirper 아이콘(통합 모드 메뉴)을 클릭하고 Auto Bus Lines 버스 아이콘을 선택하세요.\n\n3. 노선망 설정 조정:\n   '설정' 탭에서 정류장 간격(균형, 조밀, 초조밀, 여유 또는 사용자 지정), 정류장 셸터/표지판 모델 및 노선 크기를 설정하세요.\n\n4. 노선 미리보기 및 검토:\n   '계획 계산' 또는 '새 계획'을 클릭하면 지도에 노선 제안이 표시됩니다. 개별 정류장이나 전체 노선을 켜고 끌 수 있으며, 정류장을 클릭해 카메라를 이동할 수 있습니다.\n\n5. 버스 노선 건설:\n   '선택 항목 건설'을 클릭하여 도시에 버스 노선망을 실제로 건설하세요!\n\n6. 유지보수 및 복구:\n   도로를 수정하거나 교차로를 철거한 경우 '설정' 탭에서 '손상된 버스 노선 복구'를 눌러 경로를 재계산하거나, '모든 노선 및 정류장 삭제'(경고: 수동 생성 노선 포함 도시 전체의 모든 버스 노선과 도로변 정류장 삭제)로 새로 시작할 수 있습니다.",
   "Settings.ModVersion.Label": "버전",
   "Settings.ModVersion.Desc": "현재 설치된 Auto Bus Lines 모드의 릴리스 버전입니다.",
-
   "AutoBusLines.UI.Menu.Tooltip": "Auto Bus Lines — 계획 모드",
   "AutoBusLines.UI.Toolbar.Title": "Auto Bus Lines 노선 플래너",
   "AutoBusLines.UI.Header.Title": "Auto Bus Lines",
@@ -14,19 +13,16 @@
   "AutoBusLines.UI.Tab.Lines": "노선",
   "AutoBusLines.UI.Tab.Stops": "정류장",
   "AutoBusLines.UI.Tab.Settings": "설정",
-
   "AutoBusLines.UI.District.Label": "구역 범위",
   "AutoBusLines.UI.District.AllCity": "도시 전체",
   "AutoBusLines.UI.District.Hint.Stops": "정류장 배치 및 정리를 특정 구역 또는 도시 전체로 제한합니다",
   "AutoBusLines.UI.District.Hint.Plan": "노선을 계획할 구역을 선택하거나 도시 전체를 계획합니다",
   "AutoBusLines.UI.District.Hint.Current": "현재 계획된 노선의 대상 구역",
-
   "AutoBusLines.UI.Density.Balanced": "균형",
   "AutoBusLines.UI.Density.Dense": "조밀",
   "AutoBusLines.UI.Density.Ultra": "초조밀",
   "AutoBusLines.UI.Density.Low": "여유",
   "AutoBusLines.UI.Density.Custom": "사용자 지정",
-
   "AutoBusLines.UI.Prefab.Active": "활성",
   "AutoBusLines.UI.Prefab.Models": "버스 정류장 모델",
   "AutoBusLines.UI.Prefab.AllSelectedMix": "전체 선택 (무작위 혼합)",
@@ -35,7 +31,6 @@
   "AutoBusLines.UI.Prefab.SelectAll": "모두 선택",
   "AutoBusLines.UI.Prefab.Desc": "생성할 버스 정류장 모델을 선택하세요. 여러 개를 선택하면 노선을 따라 무작위로 섞여 배치됩니다.",
   "AutoBusLines.UI.Prefab.CustomSubtitle": "사용자 지정 모드 정류장",
-
   "AutoBusLines.UI.StopModel.All.Title": "모든 모델 (무작위)",
   "AutoBusLines.UI.StopModel.All.Subtitle": "무작위 혼합",
   "AutoBusLines.UI.StopModel.EU_BusStop01.Title": "EU 버스 정류장 표지판",
@@ -52,7 +47,6 @@
   "AutoBusLines.UI.StopModel.NA_BusStopBicycle01.Subtitle": "승강장 및 사각 자전거 거치대",
   "AutoBusLines.UI.StopModel.Pack7-BusStop01.Title": "모던 목재 셸터",
   "AutoBusLines.UI.StopModel.Pack7-BusStop01.Subtitle": "곡면 목재 리본 지붕",
-
   "AutoBusLines.UI.Stops.Banner": "버스 노선을 그리거나 차고지 없이도 거리를 따라 도로변 정류장만 생성합니다. 구역에 정류장을 배치한 뒤 원할 때 수동으로 노선을 연결하세요.",
   "AutoBusLines.UI.Stops.TargetDistrict": "대상 구역 / 범위",
   "AutoBusLines.UI.Stops.DensityGroup": "정류장 밀도 및 간격",
@@ -73,7 +67,6 @@
   "AutoBusLines.UI.Stops.Clear.ConfirmTitle": "미사용 정류장 정리",
   "AutoBusLines.UI.Stops.Clear.ConfirmMsg": "\"{0}\"에서 어떤 노선에도 배정되지 않은 도로변 버스 정류장을 모두 제거할까요? 터미널과 차고지는 유지됩니다.",
   "AutoBusLines.UI.Stops.Clear.Button": "미사용 정리",
-
   "AutoBusLines.UI.Settings.Appearance": "노선 외관 및 색상",
   "AutoBusLines.UI.Settings.ColorScheme": "노선 색상 방식",
   "AutoBusLines.UI.Settings.ColorScheme.Desc": "'정류장별'은 허브/터미널 단위로 색상을 묶습니다. '무작위 무지개'는 각 노선에 서로 다른 색상을 지정합니다.",
@@ -101,7 +94,6 @@
   "AutoBusLines.UI.Settings.DeleteAll.ConfirmMsg": "경고: 이 작업은 수동으로 만든 노선과 정류장을 포함하여 도시의 모든 버스 노선과 도로변 정류장을 삭제합니다. 터미널과 차고지는 보존되며 되돌릴 수 없습니다.",
   "AutoBusLines.UI.Settings.DeleteAll.Button": "모두 삭제",
   "AutoBusLines.UI.Settings.Footer": "Auto Bus Lines v{0} · Cities: Skylines II",
-
   "AutoBusLines.UI.Plan.Analyzing.Title": "도시 분석 및 노선 계획 중...",
   "AutoBusLines.UI.Plan.Building.Title": "대중교통망 건설 중...",
   "AutoBusLines.UI.Plan.None.Title": "활성 대중교통 계획 없음",
@@ -114,12 +106,10 @@
   "AutoBusLines.UI.Plan.Calculate": "노선 계획 계산",
   "AutoBusLines.UI.Progress.Planning": "도로망 분석 및 대중교통 회랑 계산 중...",
   "AutoBusLines.UI.Progress.Building": "대중교통망 건설 중...",
-
   "AutoBusLines.UI.Stats.SelectedLines": "선택된 노선",
   "AutoBusLines.UI.Stats.ActiveStops": "활성 정류장",
   "AutoBusLines.UI.Stats.Coverage": "총 거리",
   "AutoBusLines.UI.Stats.DistanceKm": "{0} km",
-
   "AutoBusLines.UI.Action.NewPlan.Tooltip": "다른 회랑 조합으로 대안 배치를 계산합니다",
   "AutoBusLines.UI.Action.NewPlan": "새 계획",
   "AutoBusLines.UI.Action.Settings.Tooltip": "설정을 열어 정류장 모델, 간격 및 제한을 조정합니다",
@@ -129,7 +119,6 @@
   "AutoBusLines.UI.Action.Building": "건설 중...",
   "AutoBusLines.UI.Action.Planning": "계획 중...",
   "AutoBusLines.UI.Action.BuildSelected": "선택 건설 ({0})",
-
   "AutoBusLines.UI.Route.Summary": "{0} 정류장 · {1} km",
   "AutoBusLines.UI.Stop.Terminal": "터미널",
   "AutoBusLines.UI.Stop.Existing": "기존",
@@ -138,7 +127,6 @@
   "AutoBusLines.UI.Dialog.Cancel": "취소",
   "AutoBusLines.UI.Error.Title": "UI 렌더링 오류",
   "AutoBusLines.UI.Error.Retry": "다시 시도",
-
   "AutoBusLines.Status.AllCity": "도시 전체",
   "AutoBusLines.Status.DistrictFallback": "구역 {0}",
   "AutoBusLines.Status.LineName": "{0}번 노선",
@@ -183,5 +171,36 @@
   "AutoBusLines.Status.DistrictServed": "'{0}' 구역의 모든 정류장이 이미 활성 노선으로 운행 중입니다.",
   "AutoBusLines.Status.CityServed": "모든 도로 회랑과 정류장이 이미 {0}개의 활성 노선으로 커버됩니다.",
   "AutoBusLines.Status.DistrictNoLoops": "'{0}' 구역 내에서 유효한 버스 순환 노선을 닫을 수 없습니다. 인접 도로를 포함하거나 정류장을 더 배치해 보세요.",
-  "AutoBusLines.Status.CityNoTours": "현재 도로망에서 유효한 버스 노선을 만들 수 없습니다."
+  "AutoBusLines.Status.CityNoTours": "현재 도로망에서 유효한 버스 노선을 만들 수 없습니다.",
+  "AutoBusLines.UI.Fleet.GroupTitle": "버스 차종 및 요금",
+  "AutoBusLines.UI.Fleet.SummaryTitle": "버스 차종 및 요금",
+  "AutoBusLines.UI.Fleet.SummaryDesc": "버스: {0} · 요금: {1}",
+  "AutoBusLines.UI.Fleet.ConfigureBtn": "설정",
+  "AutoBusLines.UI.Fleet.BusType.Title": "버스 차량 모델",
+  "AutoBusLines.UI.Fleet.BusType.Desc": "새 노선의 차량 모델을 선택하거나 기존 노선에 적용하세요.",
+  "AutoBusLines.UI.Fleet.BusType.Auto": "자동 (차고지 기본)",
+  "AutoBusLines.UI.Fleet.BusType.AutoDesc": "차고지 자동 선택",
+  "AutoBusLines.UI.Fleet.BusType.CountSelected": "{0}개 모델 선택됨",
+  "AutoBusLines.UI.Fleet.BusType.ResetAuto": "자동",
+  "AutoBusLines.UI.Fleet.BusType.Electric": "전기",
+  "AutoBusLines.UI.Fleet.BusType.Fuel": "연료",
+  "AutoBusLines.UI.Fleet.BusType.CapacityEnergy": "정원 {0}명 · {1}",
+  "AutoBusLines.UI.Fleet.Price.Title": "티켓 요금",
+  "AutoBusLines.UI.Fleet.Price.Desc": "새 노선의 기본 요금을 설정하거나 기존 노선에 적용하세요.",
+  "AutoBusLines.UI.Fleet.Price.Free": "무료 ($0)",
+  "AutoBusLines.UI.Fleet.DistrictHint": "일괄 적용 대상 구역",
+  "AutoBusLines.UI.Fleet.ApplyBus.Title": "기존 노선에 버스 차종 적용",
+  "AutoBusLines.UI.Fleet.ApplyBus.Desc": "{0}의 활성 버스 노선을 {1}(으)로 업데이트합니다.",
+  "AutoBusLines.UI.Fleet.ApplyBus.ConfirmTitle": "기존 노선에 버스 차종 적용",
+  "AutoBusLines.UI.Fleet.ApplyBus.ConfirmMsg": "\"{0}\" 내 활성 버스 노선을 \"{1}\"(으)로 전환할까요?",
+  "AutoBusLines.UI.Fleet.ApplyPrice.Title": "기존 노선에 티켓 요금 적용",
+  "AutoBusLines.UI.Fleet.ApplyPrice.Desc": "{1} 내 활성 버스 노선의 요금을 {0}(으)로 설정합니다.",
+  "AutoBusLines.UI.Fleet.Apply.Button": "적용",
+  "AutoBusLines.Status.AppliedBusType": "{1}의 {0}개 노선 버스 차종을 업데이트했습니다.",
+  "AutoBusLines.Status.AppliedTicketPrice": "{2}의 {1}개 노선 요금을 {0}(으)로 업데이트했습니다.",
+  "AutoBusLines.Status.AppliedBoth": "{2}의 {1}개 노선에 버스 차종과 요금({0})을 업데이트했습니다.",
+  "AutoBusLines.Status.NoMatchingLines": "{0}에서 활성 버스 노선을 찾을 수 없습니다.",
+  "AutoBusLines.Status.FreeFare": "무료 ($0)",
+  "AutoBusLines.UI.Fleet.BusType.NeedsDepotUpgrade": "전기 차고지 필요",
+  "AutoBusLines.Status.BusRequiresDepotUpgrade": "선택한 차종을 사용하려면 전기 버스 차고지 업그레이드가 필요합니다."
 }

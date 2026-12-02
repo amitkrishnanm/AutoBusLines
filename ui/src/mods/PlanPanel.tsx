@@ -36,6 +36,15 @@ interface StopModelOption {
     icon: string;
 }
 
+interface BusVehicleOption {
+    name: string;
+    title: string;
+    icon: string;
+    capacity: number;
+    isElectric: boolean;
+    isSupported: boolean;
+}
+
 const planStatusBinding = bindValue<string>("autoBusLines", "planStatus", "idle");
 const planJsonBinding = bindValue<string>("autoBusLines", "planJson", "[]");
 const statusMessageBinding = bindValue<string>("autoBusLines", "statusMessage", "");
@@ -54,7 +63,12 @@ const stopDensityBinding = bindValue<string>("autoBusLines", "stopDensity", "Bal
 const targetSpacingBinding = bindValue<number>("autoBusLines", "targetStopSpacing", 200);
 const selectedPrefabBinding = bindValue<string>("autoBusLines", "selectedStopPrefab", "All");
 const prefabOptionsBinding = bindValue<string>("autoBusLines", "stopPrefabOptions", "[]");
-const modVersionBinding = bindValue<string>("autoBusLines", "modVersion", "2.1.2");
+const selectedBusVehiclesBinding = bindValue<string>("autoBusLines", "selectedBusVehicles", "Default");
+const busVehicleOptionsBinding = bindValue<string>("autoBusLines", "busVehicleOptions", "[]");
+const defaultTicketPriceBinding = bindValue<number>("autoBusLines", "defaultTicketPrice", 8);
+const ticketPriceMaxBinding = bindValue<number>("autoBusLines", "ticketPriceMax", 50);
+const customizationStatusBinding = bindValue<string>("autoBusLines", "customizationStatus", "");
+const modVersionBinding = bindValue<string>("autoBusLines", "modVersion", "2.1.3");
 
 // District & Stops-only bindings
 const districtsListBinding = bindValue<string>("autoBusLines", "districtsList", "[]");
@@ -353,6 +367,11 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
     const targetSpacing = useValue(targetSpacingBinding);
     const selectedPrefab = useValue(selectedPrefabBinding);
     const prefabOptionsJson = useValue(prefabOptionsBinding);
+    const selectedBusVehicles = useValue(selectedBusVehiclesBinding);
+    const busVehicleOptionsJson = useValue(busVehicleOptionsBinding);
+    const defaultTicketPrice = useValue(defaultTicketPriceBinding);
+    const ticketPriceMax = useValue(ticketPriceMaxBinding);
+    const customizationStatus = useValue(customizationStatusBinding);
     const modVersion = useValue(modVersionBinding);
 
     // District & Stops-only values
@@ -487,6 +506,73 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
         trigger("autoBusLines", "setStopPrefab", allNames.join(","));
     };
 
+    const busVehicleOptions: BusVehicleOption[] = useMemo(() => {
+        try {
+            const parsed = JSON.parse(busVehicleOptionsJson);
+            if (!Array.isArray(parsed)) return [];
+            return parsed
+                .filter((item: any) => item && typeof item.name === "string")
+                .map((item: any) => ({
+                    name: item.name,
+                    title: typeof item.title === "string" && item.title ? item.title : item.name,
+                    icon: typeof item.icon === "string" && item.icon ? item.icon : "Media/Game/Icons/Bus.svg",
+                    capacity: typeof item.capacity === "number" ? item.capacity : 0,
+                    isElectric: !!item.isElectric,
+                    isSupported: item.isSupported !== false,
+                }));
+        } catch {
+            return [];
+        }
+    }, [busVehicleOptionsJson]);
+
+    const selectedBusVehicleSet: Set<string> = useMemo(() => {
+        if (!selectedBusVehicles || selectedBusVehicles === "Default") {
+            return new Set();
+        }
+        const supportedNames = new Set(busVehicleOptions.filter(v => v.isSupported).map(v => v.name));
+        const tokens = selectedBusVehicles
+            .split(/[,;]/)
+            .map(s => s.trim())
+            .filter(name => name && (busVehicleOptions.length === 0 || supportedNames.has(name)));
+        return new Set(tokens);
+    }, [selectedBusVehicles, busVehicleOptions]);
+
+    const toggleBusVehicle = (veh: BusVehicleOption) => {
+        if (!veh.isSupported) return;
+        const next = new Set(selectedBusVehicleSet);
+        if (next.has(veh.name)) {
+            next.delete(veh.name);
+        } else {
+            next.add(veh.name);
+        }
+        trigger("autoBusLines", "setBusVehicles", next.size === 0 ? "Default" : Array.from(next).join(","));
+    };
+
+    const busSelectionSummary = useMemo(() => {
+        if (selectedBusVehicleSet.size === 0) {
+            return t("Fleet.BusType.Auto", "Auto (Depot Default)");
+        }
+        if (selectedBusVehicleSet.size === 1) {
+            const onlyName = Array.from(selectedBusVehicleSet)[0];
+            const found = busVehicleOptions.find(v => v.name === onlyName);
+            return found ? found.title : onlyName;
+        }
+        return t("Fleet.BusType.CountSelected", "{0} Models Selected", selectedBusVehicleSet.size);
+    }, [selectedBusVehicleSet, busVehicleOptions, t]);
+
+    const ticketPriceSummary = useMemo(() => {
+        const price = Math.max(0, defaultTicketPrice);
+        if (price === 0) {
+            return t("Fleet.Price.Free", "Free ($0)");
+        }
+        return `$${price}`;
+    }, [defaultTicketPrice, t]);
+
+    const ticketPricePresets = useMemo(() => {
+        const candidates = [0, 5, 8, 10, 15, 20];
+        return candidates.filter(p => p >= 0 && p <= ticketPriceMax);
+    }, [ticketPriceMax]);
+
     const densityModes = ["Balanced", "Dense", "Ultra", "Low", "Custom"];
 
     // Dragging logic
@@ -617,6 +703,98 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                 districts={districtsList}
                 onSelect={(id) => trigger("autoBusLines", "setSelectedDistrict", id)}
             />
+        </div>
+    );
+
+    const renderBusVehicleGrid = () => (
+        <div className={styles.prefabGrid}>
+            <div
+                key="Default"
+                className={`${styles.prefabCard} ${selectedBusVehicleSet.size === 0 ? styles.prefabActive : ""}`}
+                onClick={() => trigger("autoBusLines", "setBusVehicles", "Default")}
+            >
+                <div className={styles.prefabThumbnail}>
+                    <div className={styles.prefabLogoWrapper}>
+                        <Icon src="Media/Game/Icons/Bus.svg" className={styles.prefabLogoIcon} />
+                    </div>
+                    <div className={`${styles.prefabCheckBadge} ${selectedBusVehicleSet.size === 0 ? styles.prefabCheckBadgeChecked : ""}`}>
+                        {selectedBusVehicleSet.size === 0 && <Icon src="Media/Glyphs/Checkmark.svg" className={styles.prefabCheckIcon} tinted={true} />}
+                    </div>
+                </div>
+                <div className={styles.prefabInfo}>
+                    <span className={styles.prefabName}>{t("Fleet.BusType.Auto", "Auto (Depot Default)")}</span>
+                    <span className={styles.prefabSubtitle}>{t("Fleet.BusType.AutoDesc", "City Depots Decide")}</span>
+                </div>
+                <span className={`${styles.prefabTag} ${selectedBusVehicleSet.size === 0 ? styles.prefabTagActive : ""}`}>
+                    {selectedBusVehicleSet.size === 0 ? t("Prefab.Active", "Active") : "Default"}
+                </span>
+            </div>
+            {busVehicleOptions.map((veh) => {
+                const isSelected = veh.isSupported && selectedBusVehicleSet.has(veh.name);
+                const useImgTag = veh.icon.startsWith("thumbnail://") || veh.icon.startsWith("data:") || veh.icon.endsWith(".png");
+                const energyLabel = veh.isElectric
+                    ? t("Fleet.BusType.Electric", "Electric")
+                    : t("Fleet.BusType.Fuel", "Fuel");
+                return (
+                    <div
+                        key={veh.name}
+                        className={`${styles.prefabCard} ${isSelected ? styles.prefabActive : ""} ${!veh.isSupported ? styles.prefabDisabled : ""}`}
+                        onClick={() => toggleBusVehicle(veh)}
+                    >
+                        <div className={styles.prefabThumbnail}>
+                            {useImgTag ? (
+                                <img src={veh.icon} className={styles.prefabModelImg} alt={veh.title} />
+                            ) : (
+                                <div className={styles.prefabLogoWrapper}>
+                                    <Icon src={veh.icon} className={styles.prefabLogoIcon} />
+                                </div>
+                            )}
+                            {veh.isSupported && (
+                                <div className={`${styles.prefabCheckBadge} ${isSelected ? styles.prefabCheckBadgeChecked : ""}`}>
+                                    {isSelected && <Icon src="Media/Glyphs/Checkmark.svg" className={styles.prefabCheckIcon} tinted={true} />}
+                                </div>
+                            )}
+                        </div>
+                        <div className={styles.prefabInfo}>
+                            <span className={styles.prefabName}>{veh.title}</span>
+                            <span className={styles.prefabSubtitle}>
+                                {t("Fleet.BusType.CapacityEnergy", "{0} pax · {1}", veh.capacity, energyLabel)}
+                            </span>
+                        </div>
+                        <span className={`${styles.prefabTag} ${!veh.isSupported ? styles.prefabTagWarning : isSelected ? styles.prefabTagActive : ""}`}>
+                            {!veh.isSupported
+                                ? t("Fleet.BusType.NeedsDepotUpgrade", "Needs Electric Depot")
+                                : isSelected
+                                ? t("Prefab.Active", "Active")
+                                : veh.name}
+                        </span>
+                    </div>
+                );
+            })}
+        </div>
+    );
+
+    const renderFleetSummaryBanner = () => (
+        <div className={styles.settingsHintBanner}>
+            <div className={styles.settingsHintLeft}>
+                <div className={styles.settingsHintBadge}>
+                    <Icon src="Media/Game/Icons/Bus.svg" className={styles.settingsHintIcon} tinted={true} />
+                </div>
+                <div className={styles.settingsHintTexts}>
+                    <span className={styles.settingsHintTitle}>{t("Fleet.SummaryTitle", "Bus Type & Ticket Price")}</span>
+                    <span className={styles.settingsHintDesc}>
+                        {t("Fleet.SummaryDesc", "Bus: {0} · Ticket: {1}", busSelectionSummary, ticketPriceSummary)}
+                    </span>
+                </div>
+            </div>
+            <Button
+                variant="flat"
+                className={styles.settingsHintBtn}
+                onSelect={() => setActiveTab("settings")}
+            >
+                <Icon src="Media/Glyphs/Gear.svg" className={styles.settingsHintBtnIcon} tinted={true} />
+                <span>{t("Fleet.ConfigureBtn", "Configure")}</span>
+            </Button>
         </div>
     );
 
@@ -874,6 +1052,130 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
     const renderSettings = () => (
         <Scrollable vertical trackVisibility="always" className={styles.settingsScrollable}>
             <div className={styles.settingsList}>
+                {/* Bus Type & Ticket Price */}
+                <div className={styles.settingsGroup}>
+                    <div className={styles.settingsGroupTitle}>{t("Fleet.GroupTitle", "Bus Type & Ticket Price")}</div>
+
+                    <div className={styles.settingsRowStacked}>
+                        <div className={styles.prefabSectionHeader}>
+                            <div className={styles.settingInfo}>
+                                <span className={styles.settingTitle}>
+                                    {t("Fleet.BusType.Title", "Bus Vehicle Type")}
+                                    <span className={styles.prefabCounterBadge}>{busSelectionSummary}</span>
+                                </span>
+                                <span className={styles.settingDesc}>
+                                    {t("Fleet.BusType.Desc", "Select bus models for new lines, or apply to existing lines.")}
+                                </span>
+                            </div>
+                            <div className={styles.prefabQuickActions}>
+                                <button
+                                    type="button"
+                                    className={styles.prefabQuickBtn}
+                                    onClick={() => trigger("autoBusLines", "setBusVehicles", "Default")}
+                                    disabled={selectedBusVehicleSet.size === 0}
+                                >
+                                    {t("Fleet.BusType.ResetAuto", "Auto")}
+                                </button>
+                            </div>
+                        </div>
+                        {renderBusVehicleGrid()}
+                    </div>
+
+                    <div className={styles.settingsRowStacked}>
+                        <div className={styles.settingInfo}>
+                            <span className={styles.settingTitle}>
+                                {t("Fleet.Price.Title", "Ticket Price")}
+                                <span className={styles.prefabCounterBadge}>{ticketPriceSummary}</span>
+                            </span>
+                            <span className={styles.settingDesc}>
+                                {t("Fleet.Price.Desc", "Default fare for new lines, or apply to existing lines.")}
+                            </span>
+                        </div>
+                        <SliderInput
+                            value={Math.max(0, defaultTicketPrice)}
+                            min={0}
+                            max={Math.max(1, ticketPriceMax)}
+                            step={1}
+                            unit="$"
+                            multiplier={1}
+                            onChange={(val) => trigger("autoBusLines", "setDefaultTicketPrice", val)}
+                        />
+                        <div className={styles.presetGroup}>
+                            {ticketPricePresets.map((price) => (
+                                <button
+                                    key={price}
+                                    type="button"
+                                    className={`${styles.presetBtn} ${defaultTicketPrice === price ? styles.presetActive : ""}`}
+                                    onClick={() => trigger("autoBusLines", "setDefaultTicketPrice", price)}
+                                >
+                                    {price === 0 ? t("Fleet.Price.Free", "Free ($0)") : `$${price}`}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div style={{ marginTop: "4rem" }}>
+                        {renderDistrictSelector(t("Fleet.DistrictHint", "Target district for bulk updates"))}
+                    </div>
+
+                    <div className={styles.actionGrid}>
+                        <div className={styles.actionCard}>
+                            <div className={styles.actionCardLeft}>
+                                <div className={`${styles.actionBadge} ${styles.actionBadgeScan}`}>
+                                    <Icon src="Media/Game/Icons/Bus.svg" className={styles.actionBadgeIcon} tinted={true} />
+                                </div>
+                                <div className={styles.actionCardTexts}>
+                                    <span className={styles.actionCardTitle}>{t("Fleet.ApplyBus.Title", "Apply Bus Type to Existing Lines")}</span>
+                                    <span className={styles.actionCardDesc}>
+                                        {t("Fleet.ApplyBus.Desc", "Update active bus lines in {0} to {1}.", selectedDistrictName, busSelectionSummary)}
+                                    </span>
+                                </div>
+                            </div>
+                            <Button
+                                variant="flat"
+                                className={`${styles.maintBtn} ${styles.scanBtn}`}
+                                onSelect={() => confirmAndExecute(
+                                    t("Fleet.ApplyBus.ConfirmTitle", "Apply Bus Type to Existing Lines"),
+                                    t("Fleet.ApplyBus.ConfirmMsg", "Switch active bus lines in \"{0}\" to \"{1}\"?", selectedDistrictName, busSelectionSummary),
+                                    () => trigger("autoBusLines", "applyBusTypeToExisting")
+                                )}
+                            >
+                                <Icon src="Media/Game/Icons/Bus.svg" className={styles.maintBtnIcon} tinted={true} />
+                                <span>{t("Fleet.Apply.Button", "Apply")}</span>
+                            </Button>
+                        </div>
+
+                        <div className={styles.actionCard}>
+                            <div className={styles.actionCardLeft}>
+                                <div className={`${styles.actionBadge} ${styles.actionBadgeRepair}`}>
+                                    <Icon src="Media/Glyphs/Checkmark.svg" className={styles.actionBadgeIcon} tinted={true} />
+                                </div>
+                                <div className={styles.actionCardTexts}>
+                                    <span className={styles.actionCardTitle}>{t("Fleet.ApplyPrice.Title", "Apply Ticket Price to Existing Lines")}</span>
+                                    <span className={styles.actionCardDesc}>
+                                        {t("Fleet.ApplyPrice.Desc", "Set fare to {0} on active bus lines in {1}.", ticketPriceSummary, selectedDistrictName)}
+                                    </span>
+                                </div>
+                            </div>
+                            <Button
+                                variant="flat"
+                                className={`${styles.maintBtn} ${styles.repairBtn}`}
+                                onSelect={() => trigger("autoBusLines", "applyTicketPriceToExisting")}
+                            >
+                                <Icon src="Media/Glyphs/Checkmark.svg" className={styles.maintBtnIcon} tinted={true} />
+                                <span>{t("Fleet.Apply.Button", "Apply")}</span>
+                            </Button>
+                        </div>
+                    </div>
+
+                    {customizationStatus && (
+                        <div className={styles.successBanner}>
+                            <Icon src="Media/Glyphs/Checkmark.svg" className={styles.maintBtnIcon} tinted={true} />
+                            <span>{customizationStatus}</span>
+                        </div>
+                    )}
+                </div>
+
                 {/* Line Appearance & Color */}
                 <div className={styles.settingsGroup}>
                     <div className={styles.settingsGroupTitle}>{t("Settings.Appearance", "Line Appearance & Color")}</div>
@@ -1215,6 +1517,8 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                         {renderDistrictSelector(t("District.Hint.Plan", "Choose a specific district to plan lines for, or plan city-wide"))}
                     </div>
 
+                    {renderFleetSummaryBanner()}
+
                     <div className={styles.settingsHintBanner}>
                         <div className={styles.settingsHintLeft}>
                             <div className={styles.settingsHintBadge}>
@@ -1276,6 +1580,8 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
             <div style={{ marginBottom: "8rem" }}>
                 {renderDistrictSelector(t("District.Hint.Current", "Currently scoped district for planned lines"))}
             </div>
+
+            {renderFleetSummaryBanner()}
 
             {/* Stats Summary */}
             <div className={styles.statsRow}>

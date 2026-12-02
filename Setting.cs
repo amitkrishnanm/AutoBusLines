@@ -46,7 +46,7 @@ namespace AutoBusLines
         public string HowToUse => string.Empty;
 
         [SettingsUISection(kSection, kVersionGroup)]
-        public string ModVersion => "2.1.2";
+        public string ModVersion => "2.1.3";
 
         // ==========================================
         // Backend / Custom UI Settings (Persisted to Disk)
@@ -75,11 +75,46 @@ namespace AutoBusLines
         public static readonly Dictionary<string, string> DiscoveredStopPrefabIcons = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         public static int DiscoveredStopPrefabVersion = 1;
 
+        public struct BusVehicleOptionInfo
+        {
+            public string Name;
+            public string Title;
+            public string Icon;
+            public int Capacity;
+            public bool IsElectric;
+            public bool IsSupported;
+        }
+
+        public static readonly List<BusVehicleOptionInfo> DiscoveredBusVehicles = new List<BusVehicleOptionInfo>();
+        public static int DiscoveredBusVehicleVersion = 1;
+
+        public static int TicketPriceMin = 0;
+        public static int TicketPriceMax = 50;
+        public static int TicketPriceGameDefault = 8;
+
         public static int SpacingVersion = 1;
         public static int GetSpacingVersion() => SpacingVersion;
 
         [SettingsUIHidden]
         public string SelectedStopPrefab { get; set; } = "All";
+
+        /// <summary>
+        /// "Default" lets game depots auto-select buses; otherwise comma-separated vehicle prefab names.
+        /// </summary>
+        [SettingsUIHidden]
+        public string SelectedBusVehicles { get; set; } = "Default";
+
+        private int _defaultTicketPrice = 8;
+
+        /// <summary>
+        /// Default ticket price applied to bus lines (0 = Free, default 8).
+        /// </summary>
+        [SettingsUIHidden]
+        public int DefaultTicketPrice
+        {
+            get => _defaultTicketPrice;
+            set => _defaultTicketPrice = value < 0 ? 8 : Math.Max(0, value);
+        }
 
         private int _minStopsPerLine = 6;
 
@@ -187,6 +222,8 @@ namespace AutoBusLines
             DeadEndDistanceThreshold = 300;
             LineColoring = LineColorMode.PerStation;
             SelectedStopPrefab = "All";
+            SelectedBusVehicles = "Default";
+            DefaultTicketPrice = 8;
             MinStopsPerLine = 6;
             MaxStopsPerLine = 18;
             MaxRouteLength = 15000;

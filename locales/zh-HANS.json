@@ -6,7 +6,6 @@
   "Settings.HowToUse.Label": "1. 建造车库或客运总站：\n   在城市中至少建造一座公交车库或公交客运总站，为公交车辆提供运营基地。\n\n2. 打开公交规划器：\n   点击屏幕右下角的六边形 Chirper 图标（通用 Mod 菜单），选择“自动公交线路”的公交车图标。\n\n3. 配置线网偏好：\n   在“设置”标签页中调整站距（均衡、密集、超密、稀疏或自定义）、选择公交站牌/候车亭模型，并设置线路规模。\n\n4. 预览与检查线路：\n   点击“计算公交规划”或“新方案”生成线路方案，地图上会实时高亮显示规划线路。你可以单独开关站点或整条线路，点击站点可快速聚焦镜头。\n\n5. 建造公交线路：\n   点击“建造所选线路”即可在城市中实际建造选中的公交线网！\n\n6. 维护与修复：\n   如果修改了道路或拆除了路口，请在“设置”标签页点击“修复损坏的公交线路”重新寻路，或点击“删除所有线路和站点”（警告：会删除全城所有公交线路和路边站点，包括手动创建的线路）重新开始。",
   "Settings.ModVersion.Label": "版本",
   "Settings.ModVersion.Desc": "当前已安装的自动公交线路 Mod 版本。",
-
   "AutoBusLines.UI.Menu.Tooltip": "自动公交线路 — 规划模式",
   "AutoBusLines.UI.Toolbar.Title": "自动公交线路规划器",
   "AutoBusLines.UI.Header.Title": "自动公交线路",
@@ -14,19 +13,16 @@
   "AutoBusLines.UI.Tab.Lines": "线路",
   "AutoBusLines.UI.Tab.Stops": "站点",
   "AutoBusLines.UI.Tab.Settings": "设置",
-
   "AutoBusLines.UI.District.Label": "区域范围",
   "AutoBusLines.UI.District.AllCity": "全城",
   "AutoBusLines.UI.District.Hint.Stops": "将站点放置与清理限定在指定行政区或全城范围",
   "AutoBusLines.UI.District.Hint.Plan": "选择要规划线路的行政区，或对全城进行规划",
   "AutoBusLines.UI.District.Hint.Current": "当前规划线路所限定的行政区",
-
   "AutoBusLines.UI.Density.Balanced": "均衡",
   "AutoBusLines.UI.Density.Dense": "密集",
   "AutoBusLines.UI.Density.Ultra": "超密",
   "AutoBusLines.UI.Density.Low": "稀疏",
   "AutoBusLines.UI.Density.Custom": "自定义",
-
   "AutoBusLines.UI.Prefab.Active": "已启用",
   "AutoBusLines.UI.Prefab.Models": "公交站模型",
   "AutoBusLines.UI.Prefab.AllSelectedMix": "已全选（随机混合）",
@@ -35,7 +31,6 @@
   "AutoBusLines.UI.Prefab.SelectAll": "全选",
   "AutoBusLines.UI.Prefab.Desc": "选择要生成的公交站模型。多选时将沿线路随机混合放置。",
   "AutoBusLines.UI.Prefab.CustomSubtitle": "自定义 Mod 站点",
-
   "AutoBusLines.UI.StopModel.All.Title": "全部模型（随机）",
   "AutoBusLines.UI.StopModel.All.Subtitle": "随机混合",
   "AutoBusLines.UI.StopModel.EU_BusStop01.Title": "欧式公交站牌",
@@ -52,7 +47,6 @@
   "AutoBusLines.UI.StopModel.NA_BusStopBicycle01.Subtitle": "候车亭与方形自行车架",
   "AutoBusLines.UI.StopModel.Pack7-BusStop01.Title": "现代风格候车亭",
   "AutoBusLines.UI.StopModel.Pack7-BusStop01.Subtitle": "弧形木质飘带顶棚",
-
   "AutoBusLines.UI.Stops.Banner": "沿街道生成路边公交站，不自动创建公交线路，也无需公交车库。先在区域内布好站点，之后可随时手动分配线路。",
   "AutoBusLines.UI.Stops.TargetDistrict": "目标行政区 / 范围",
   "AutoBusLines.UI.Stops.DensityGroup": "站点密度与站距",
@@ -73,7 +67,6 @@
   "AutoBusLines.UI.Stops.Clear.ConfirmTitle": "清理未使用的公交站",
   "AutoBusLines.UI.Stops.Clear.ConfirmMsg": "确定移除“{0}”中所有未分配给任何公交线路的路边公交站吗？客运站和车库将予以保留。",
   "AutoBusLines.UI.Stops.Clear.Button": "清理未使用",
-
   "AutoBusLines.UI.Settings.Appearance": "线路外观与配色",
   "AutoBusLines.UI.Settings.ColorScheme": "线路配色方案",
   "AutoBusLines.UI.Settings.ColorScheme.Desc": "“按车站”将同一枢纽/总站的线路归为同系配色；“随机彩虹”会分配各不相同的鲜明色彩。",
@@ -101,7 +94,6 @@
   "AutoBusLines.UI.Settings.DeleteAll.ConfirmMsg": "警告：此操作将删除城市中所有的公交线路和路边公交站，包括您手动创建的线路和站点。客运站与车库将予以保留。此操作无法撤销。",
   "AutoBusLines.UI.Settings.DeleteAll.Button": "全部删除",
   "AutoBusLines.UI.Settings.Footer": "自动公交线路 v{0} · 城市：天际线 II",
-
   "AutoBusLines.UI.Plan.Analyzing.Title": "正在分析城市并规划线路...",
   "AutoBusLines.UI.Plan.Building.Title": "正在建造公交线网...",
   "AutoBusLines.UI.Plan.None.Title": "暂无活动公交规划",
@@ -114,12 +106,10 @@
   "AutoBusLines.UI.Plan.Calculate": "计算公交规划",
   "AutoBusLines.UI.Progress.Planning": "正在分析路网并计算公交走廊...",
   "AutoBusLines.UI.Progress.Building": "正在建造公交线网...",
-
   "AutoBusLines.UI.Stats.SelectedLines": "已选线路",
   "AutoBusLines.UI.Stats.ActiveStops": "启用站点",
   "AutoBusLines.UI.Stats.Coverage": "覆盖里程",
   "AutoBusLines.UI.Stats.DistanceKm": "{0} 公里",
-
   "AutoBusLines.UI.Action.NewPlan.Tooltip": "使用不同的走廊配对重新计算备选布局",
   "AutoBusLines.UI.Action.NewPlan": "新方案",
   "AutoBusLines.UI.Action.Settings.Tooltip": "打开设置以调整站点模型、站距和线路限制",
@@ -129,7 +119,6 @@
   "AutoBusLines.UI.Action.Building": "建造中...",
   "AutoBusLines.UI.Action.Planning": "规划中...",
   "AutoBusLines.UI.Action.BuildSelected": "建造所选（{0}）",
-
   "AutoBusLines.UI.Route.Summary": "{0} 站 · {1} 公里",
   "AutoBusLines.UI.Stop.Terminal": "总站",
   "AutoBusLines.UI.Stop.Existing": "已有",
@@ -138,7 +127,6 @@
   "AutoBusLines.UI.Dialog.Cancel": "取消",
   "AutoBusLines.UI.Error.Title": "界面渲染错误",
   "AutoBusLines.UI.Error.Retry": "重试",
-
   "AutoBusLines.Status.AllCity": "全城",
   "AutoBusLines.Status.DistrictFallback": "行政区 {0}",
   "AutoBusLines.Status.LineName": "{0} 号线",
@@ -183,5 +171,36 @@
   "AutoBusLines.Status.DistrictServed": "行政区“{0}”中的所有站点均已由在运公交线路服务。",
   "AutoBusLines.Status.CityServed": "所有道路走廊与站点均已由 {0} 条在运公交线路覆盖。",
   "AutoBusLines.Status.DistrictNoLoops": "无法在行政区“{0}”内闭合出有效的公交环线。请尝试纳入相邻道路或放置更多站点。",
-  "AutoBusLines.Status.CityNoTours": "无法从当前路网组成有效的公交线路。"
+  "AutoBusLines.Status.CityNoTours": "无法从当前路网组成有效的公交线路。",
+  "AutoBusLines.UI.Fleet.GroupTitle": "巴士型号与票价",
+  "AutoBusLines.UI.Fleet.SummaryTitle": "巴士型号与票价",
+  "AutoBusLines.UI.Fleet.SummaryDesc": "车辆：{0} · 票价：{1}",
+  "AutoBusLines.UI.Fleet.ConfigureBtn": "配置",
+  "AutoBusLines.UI.Fleet.BusType.Title": "巴士车辆型号",
+  "AutoBusLines.UI.Fleet.BusType.Desc": "为新线路选择车型，或应用到现有线路。",
+  "AutoBusLines.UI.Fleet.BusType.Auto": "自动（车库默认）",
+  "AutoBusLines.UI.Fleet.BusType.AutoDesc": "由车库分配",
+  "AutoBusLines.UI.Fleet.BusType.CountSelected": "已选 {0} 种车型",
+  "AutoBusLines.UI.Fleet.BusType.ResetAuto": "自动",
+  "AutoBusLines.UI.Fleet.BusType.Electric": "电动",
+  "AutoBusLines.UI.Fleet.BusType.Fuel": "燃油",
+  "AutoBusLines.UI.Fleet.BusType.CapacityEnergy": "载客 {0} · {1}",
+  "AutoBusLines.UI.Fleet.Price.Title": "车票价格",
+  "AutoBusLines.UI.Fleet.Price.Desc": "新线路默认票价，或应用到现有线路。",
+  "AutoBusLines.UI.Fleet.Price.Free": "免费 ($0)",
+  "AutoBusLines.UI.Fleet.DistrictHint": "批量更新的目标区域",
+  "AutoBusLines.UI.Fleet.ApplyBus.Title": "将车型应用到现有线路",
+  "AutoBusLines.UI.Fleet.ApplyBus.Desc": "将 {0} 中的巴士线路更新为 {1}。",
+  "AutoBusLines.UI.Fleet.ApplyBus.ConfirmTitle": "将车型应用到现有线路",
+  "AutoBusLines.UI.Fleet.ApplyBus.ConfirmMsg": "确定将“{0}”中的运营巴士线路切换为“{1}”吗？",
+  "AutoBusLines.UI.Fleet.ApplyPrice.Title": "将票价应用到现有线路",
+  "AutoBusLines.UI.Fleet.ApplyPrice.Desc": "将 {1} 中的巴士线路票价设为 {0}。",
+  "AutoBusLines.UI.Fleet.Apply.Button": "应用",
+  "AutoBusLines.Status.AppliedBusType": "已更新 {1} 中 {0} 条线路的巴士型号。",
+  "AutoBusLines.Status.AppliedTicketPrice": "已将 {2} 中 {1} 条线路的车票价格更新为 {0}。",
+  "AutoBusLines.Status.AppliedBoth": "已更新 {2} 中 {1} 条线路的巴士型号与票价（{0}）。",
+  "AutoBusLines.Status.NoMatchingLines": "在 {0} 中未找到运营中的巴士线路。",
+  "AutoBusLines.Status.FreeFare": "免费 ($0)",
+  "AutoBusLines.UI.Fleet.BusType.NeedsDepotUpgrade": "需电动巴士车库升级",
+  "AutoBusLines.Status.BusRequiresDepotUpgrade": "所选车型需要车库安装电动巴士升级模块。"
 }
