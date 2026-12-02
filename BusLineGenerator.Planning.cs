@@ -581,8 +581,8 @@ namespace AutoBusLines
             PlanDirectInsertions(ctx);
             PlanLastMileInsertions(ctx);
             PlanResidualLoops(ctx);
-            ConsolidateSmallTours(ctx);
             PlanUnservedClusters(ctx);
+            ConsolidateSmallTours(ctx);
 
             // Fallback: create cluster tours for unserved stops so that isolated areas across bridges are never left out
             var remainingUnserved = new List<PlacedStop>();
@@ -828,9 +828,10 @@ namespace AutoBusLines
                     }
                 }
 
-                if (candidateStops.Count < 3)
+                int minHubStops = math.max(4, ctx.MinStops);
+                if (candidateStops.Count < minHubStops - 1)
                 {
-                    log.Info($"PlanStationHubLoops: Bus Station {stationEntity.Index} at {stationPos} has only {candidateStops.Count} nearby stops within {maxStationRadius:F0}m; skipping dedicated lines.");
+                    log.Info($"PlanStationHubLoops: Bus Station {stationEntity.Index} at {stationPos} has only {candidateStops.Count} nearby stops within {maxStationRadius:F0}m (need {minHubStops - 1}); skipping dedicated lines.");
                     continue;
                 }
 
@@ -840,7 +841,7 @@ namespace AutoBusLines
                 int bayIndex = 0;
                 int stationLinesCreated = 0;
 
-                while (candidateStops.Count >= 3 && bayIndex < platformStops.Count)
+                while (candidateStops.Count >= minHubStops - 1 && bayIndex < platformStops.Count)
                 {
                     var bay = platformStops[bayIndex];
                     bayIndex++;
@@ -915,7 +916,7 @@ namespace AutoBusLines
                         currentCtxIdx = ctx.StopIndex[chosen.StopEntity];
                     }
 
-                    if (tour.Count >= 4)
+                    if (tour.Count >= minHubStops)
                     {
                         // Verify that the bus can return from the last stop towards the station vicinity
                         int firstCtxIdx = ctx.StopIndex[firstStop.StopEntity];
@@ -959,7 +960,7 @@ namespace AutoBusLines
         {
             var used = new HashSet<int>();
             var corridors = ctx.Corridors;
-            int minPairStops = math.clamp(ctx.MinStops, 3, 6);
+            int minPairStops = math.max(ABSOLUTE_MIN_STOPS, ctx.MinStops);
 
             var stopCounts = new int[corridors.Count];
             for (int c = 0; c < corridors.Count; c++)
@@ -1143,9 +1144,9 @@ namespace AutoBusLines
                     continue;
 
                 var tour = BuildTourFromRoadCycle(cycle, ctx.EdgeForwardStops, ctx.EdgeBackwardStops, ctx.MaxStops);
-                // Corridors with only a stop or two are better chained into neighbourhood loops (Phase C)
-                // than given a 2-stop line of their own.
-                if (tour.Count >= math.clamp(ctx.MinStops, 3, 6) && len / tour.Count <= MAX_AVG_STOP_SPACING)
+                // Corridors with fewer than MinStops are left for neighbourhood feeder chaining (Phase C).
+                int minSingleStops = math.max(ABSOLUTE_MIN_STOPS, ctx.MinStops);
+                if (tour.Count >= minSingleStops && len / tour.Count <= MAX_AVG_STOP_SPACING)
                 {
                     AcceptTour(ctx, tour);
                     used.Add(i);
@@ -1161,7 +1162,7 @@ namespace AutoBusLines
         private void PlanFeederLoops(PlanContext ctx)
         {
             var stops = ctx.Stops;
-            int maxChain = math.clamp(ctx.MaxStops, 8, 16);
+            int maxChain = math.max(ABSOLUTE_MIN_STOPS, ctx.MaxStops);
 
             for (int s = 0; s < stops.Count; s++)
             {
@@ -1258,7 +1259,7 @@ namespace AutoBusLines
                 }
 
                 // Close the loop back to the seed. If that is impossible or too long, drop the last stop and retry.
-                float closingLimit = math.clamp(ctx.MaxRouteLength * 0.5f, FEEDER_CLOSING_LIMIT, 6000f);
+                float closingLimit = math.clamp(ctx.MaxRouteLength * 0.5f, FEEDER_CLOSING_LIMIT, 10000f);
                 List<DirectedRoadEdge> acceptedCycle = null;
                 while (true)
                 {
@@ -1297,7 +1298,7 @@ namespace AutoBusLines
                 }
 
                 var tour = BuildTourFromRoadCycle(acceptedCycle, ctx.EdgeForwardStops, ctx.EdgeBackwardStops, ctx.MaxStops);
-                int minFeederStops = math.clamp(ctx.MinStops, 3, 6);
+                int minFeederStops = math.max(ABSOLUTE_MIN_STOPS, ctx.MinStops);
                 if (tour.Count >= minFeederStops)
                 {
                     AcceptTour(ctx, tour);
@@ -1389,7 +1390,7 @@ namespace AutoBusLines
                     continue;
 
                 var tour = BuildTourFromRoadCycle(cycle, ctx.EdgeForwardStops, ctx.EdgeBackwardStops, ctx.MaxStops);
-                int minResidualStops = math.clamp(ctx.MinStops, 3, 6);
+                int minResidualStops = math.max(ABSOLUTE_MIN_STOPS, ctx.MinStops);
                 if (tour.Count >= minResidualStops)
                 {
                     AcceptTour(ctx, tour);
@@ -1398,10 +1399,10 @@ namespace AutoBusLines
             }
         }
 
-        // Dissolves any tour with fewer than 4 stops (e.g. 2-3 stops), absorbing its stops into neighboring tours
+        // Dissolves undersized tours (< MinStops), absorbing their stops into nearby tours when possible
         private void ConsolidateSmallTours(PlanContext ctx)
         {
-            int minAllowed = math.clamp(ctx.MinStops, 3, 4);
+            int minAllowed = math.max(ABSOLUTE_MIN_STOPS, ctx.MinStops);
 
             for (int ti = ctx.Tours.Count - 1; ti >= 0; ti--)
             {
@@ -1441,7 +1442,7 @@ namespace AutoBusLines
                             var b = other[(i + 1) % on];
                             float da = math.distance(a.Position, stop.Position);
                             float db = math.distance(b.Position, stop.Position);
-                            if (math.min(da, db) > 500f)
+                            if (math.min(da, db) > 1200f)
                                 continue;
 
                             float detour = (da + db) - math.distance(a.Position, b.Position);
@@ -1454,7 +1455,7 @@ namespace AutoBusLines
                         }
                     }
 
-                    if (bestTourIdx >= 0 && bestDetour < 1000f && (CalculateTourLength(ctx.Tours[bestTourIdx]) + bestDetour <= ctx.MaxRouteLength))
+                    if (bestTourIdx >= 0 && bestDetour < 2000f && (CalculateTourLength(ctx.Tours[bestTourIdx]) + bestDetour <= ctx.MaxRouteLength))
                     {
                         ctx.Tours[bestTourIdx].Insert(bestInsertPos, stop);
                     }
@@ -1566,9 +1567,7 @@ namespace AutoBusLines
                 if (cluster.Count < 3)
                     continue;
 
-                int minStops = math.clamp(ctx.MinStops, 3, 6);
-                if (cluster.Count < minStops)
-                    minStops = cluster.Count;
+                int minStops = math.min(cluster.Count, math.max(ABSOLUTE_MIN_STOPS, ctx.MinStops));
 
                 for (int sIdx = 0; sIdx < cluster.Count; sIdx++)
                 {
