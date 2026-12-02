@@ -46,7 +46,7 @@ namespace AutoBusLines
         public string HowToUse => string.Empty;
 
         [SettingsUISection(kSection, kVersionGroup)]
-        public string ModVersion => "2.1.3";
+        public string ModVersion => "2.1.4";
 
         // ==========================================
         // Backend / Custom UI Settings (Persisted to Disk)
@@ -55,6 +55,9 @@ namespace AutoBusLines
 
         [SettingsUIHidden]
         public bool EnablePlanMode { get; set; } = true;
+
+        [SettingsUIHidden]
+        public bool ConnectTransitHubs { get; set; } = false;
 
         [SettingsUIHidden]
         public bool ExcludeDeadEnds { get; set; } = false;
@@ -218,6 +221,7 @@ namespace AutoBusLines
         public override void SetDefaults()
         {
             EnablePlanMode = true;
+            ConnectTransitHubs = false;
             ExcludeDeadEnds = false;
             DeadEndDistanceThreshold = 300;
             LineColoring = LineColorMode.PerStation;

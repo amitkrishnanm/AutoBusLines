@@ -202,5 +202,7 @@
   "AutoBusLines.Status.NoMatchingLines": "Nie znaleziono aktywnych linii autobusowych w {0}.",
   "AutoBusLines.Status.FreeFare": "Darmowe ($0)",
   "AutoBusLines.UI.Fleet.BusType.NeedsDepotUpgrade": "Wymaga zajezdni elektr.",
-  "AutoBusLines.Status.BusRequiresDepotUpgrade": "Wybrany autobus wymaga ulepszenia elektrycznego zajezdni."
+  "AutoBusLines.Status.BusRequiresDepotUpgrade": "Wybrany autobus wymaga ulepszenia elektrycznego zajezdni.",
+  "AutoBusLines.UI.Settings.ConnectHubs": "Połącz Węzły Przesiadkowe",
+  "AutoBusLines.UI.Settings.ConnectHubs.Desc": "Dodaj ekspresowe linie wahadłowe łączące dworce autobusowe, kolejowe, stacje metra i inne terminale pasażerskie."
 }

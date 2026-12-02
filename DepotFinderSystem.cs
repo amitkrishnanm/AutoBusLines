@@ -37,6 +37,7 @@ namespace AutoBusLines
         public NativeList<Entity> BusDepots { get; private set; }
         public NativeList<Entity> BusStations { get; private set; }
         public NativeList<HubInfo> AllHubs { get; private set; }
+        public NativeList<HubInfo> PassengerStations { get; private set; }
         public NativeList<Entity> StationPlatformStops { get; private set; }
         public Dictionary<Entity, List<Entity>> StationToPlatforms { get; private set; }
 
@@ -117,6 +118,7 @@ namespace AutoBusLines
             BusDepots = new NativeList<Entity>(Allocator.Persistent);
             BusStations = new NativeList<Entity>(Allocator.Persistent);
             AllHubs = new NativeList<HubInfo>(Allocator.Persistent);
+            PassengerStations = new NativeList<HubInfo>(Allocator.Persistent);
             StationPlatformStops = new NativeList<Entity>(Allocator.Persistent);
             StationToPlatforms = new Dictionary<Entity, List<Entity>>();
 
@@ -137,6 +139,7 @@ namespace AutoBusLines
             BusDepots.Clear();
             BusStations.Clear();
             AllHubs.Clear();
+            PassengerStations.Clear();
             StationPlatformStops.Clear();
             StationToPlatforms.Clear();
 
@@ -195,12 +198,20 @@ namespace AutoBusLines
             var publicStationTransforms = _publicStationQuery.ToComponentDataArray<Transform>(Allocator.Temp);
             for (int i = 0; i < publicStationEntities.Length; i++)
             {
-                if (IsOutsideConnection(publicStationEntities[i], publicStationPrefabRefs[i].m_Prefab))
+                Entity psEntity = publicStationEntities[i];
+                if (IsOutsideConnection(psEntity, publicStationPrefabRefs[i].m_Prefab))
                     continue;
 
-                if (!candidateStationEntities.Contains(publicStationEntities[i]))
+                PassengerStations.Add(new HubInfo
                 {
-                    candidateStationEntities.Add(publicStationEntities[i]);
+                    HubEntity = psEntity,
+                    Position = publicStationTransforms[i].m_Position,
+                    IsStation = true
+                });
+
+                if (!candidateStationEntities.Contains(psEntity))
+                {
+                    candidateStationEntities.Add(psEntity);
                     candidateStationPositions.Add(publicStationTransforms[i].m_Position);
                 }
             }
@@ -437,6 +448,8 @@ namespace AutoBusLines
                 BusStations.Clear();
             if (AllHubs.IsCreated)
                 AllHubs.Clear();
+            if (PassengerStations.IsCreated)
+                PassengerStations.Clear();
             if (StationPlatformStops.IsCreated)
                 StationPlatformStops.Clear();
             StationToPlatforms?.Clear();
@@ -457,6 +470,8 @@ namespace AutoBusLines
                 BusStations.Dispose();
             if (AllHubs.IsCreated)
                 AllHubs.Dispose();
+            if (PassengerStations.IsCreated)
+                PassengerStations.Dispose();
             if (StationPlatformStops.IsCreated)
                 StationPlatformStops.Dispose();
             base.OnDestroy();

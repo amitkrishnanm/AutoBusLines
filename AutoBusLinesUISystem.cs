@@ -34,6 +34,7 @@ namespace AutoBusLines
 
         // Settings bindings
         private ValueBinding<bool> m_EnablePlanMode;
+        private ValueBinding<bool> m_ConnectTransitHubs;
         private ValueBinding<bool> m_ExcludeDeadEnds;
         private ValueBinding<int> m_DeadEndDistanceThreshold;
         private ValueBinding<int> m_MinStopsPerLine;
@@ -70,6 +71,7 @@ namespace AutoBusLines
             // Settings bindings
             var s = Mod.setting;
             AddBinding(m_EnablePlanMode = new ValueBinding<bool>(kGroup, "enablePlanMode", s?.EnablePlanMode ?? true));
+            AddBinding(m_ConnectTransitHubs = new ValueBinding<bool>(kGroup, "connectTransitHubs", s?.ConnectTransitHubs ?? false));
             AddBinding(m_ExcludeDeadEnds = new ValueBinding<bool>(kGroup, "excludeDeadEnds", s?.ExcludeDeadEnds ?? true));
             AddBinding(m_DeadEndDistanceThreshold = new ValueBinding<int>(kGroup, "deadEndDistanceThreshold", s?.DeadEndDistanceThreshold ?? 300));
             AddBinding(m_MinStopsPerLine = new ValueBinding<int>(kGroup, "minStopsPerLine", s?.MinStopsPerLine ?? 6));
@@ -86,7 +88,7 @@ namespace AutoBusLines
             AddBinding(m_TicketPriceMax = new ValueBinding<int>(kGroup, "ticketPriceMax", Setting.TicketPriceMax));
             AddBinding(m_TicketPriceGameDefault = new ValueBinding<int>(kGroup, "ticketPriceGameDefault", Setting.TicketPriceGameDefault));
             AddBinding(m_CustomizationStatus = new ValueBinding<string>(kGroup, "customizationStatus", ""));
-            AddBinding(m_ModVersion = new ValueBinding<string>(kGroup, "modVersion", s?.ModVersion ?? "2.1.3"));
+            AddBinding(m_ModVersion = new ValueBinding<string>(kGroup, "modVersion", s?.ModVersion ?? "2.1.4"));
 
             AddBinding(new TriggerBinding(kGroup, "togglePanel", OnTogglePanel));
             AddBinding(new TriggerBinding(kGroup, "openPanel", OnOpenPanel));
@@ -104,6 +106,7 @@ namespace AutoBusLines
 
             // Settings trigger bindings
             AddBinding(new TriggerBinding<bool>(kGroup, "setEnablePlanMode", OnSetEnablePlanMode));
+            AddBinding(new TriggerBinding<bool>(kGroup, "setConnectTransitHubs", OnSetConnectTransitHubs));
             AddBinding(new TriggerBinding<bool>(kGroup, "setExcludeDeadEnds", OnSetExcludeDeadEnds));
             AddBinding(new TriggerBinding<int>(kGroup, "setDeadEndThreshold", OnSetDeadEndThreshold));
             AddBinding(new TriggerBinding<int>(kGroup, "setMinStops", OnSetMinStops));
@@ -417,6 +420,17 @@ namespace AutoBusLines
                 Mod.setting.Apply();
             }
             m_EnablePlanMode.Update(value);
+        }
+
+        private void OnSetConnectTransitHubs(bool value)
+        {
+            if (Mod.setting != null)
+            {
+                Mod.setting.ConnectTransitHubs = value;
+                Mod.setting.Apply();
+            }
+            m_ConnectTransitHubs.Update(value);
+            log.Info($"Set ConnectTransitHubs: {value}");
         }
 
         private void OnSetExcludeDeadEnds(bool value)
@@ -810,6 +824,7 @@ namespace AutoBusLines
             }
 
             m_EnablePlanMode?.Update(s.EnablePlanMode);
+            m_ConnectTransitHubs?.Update(s.ConnectTransitHubs);
             m_ExcludeDeadEnds?.Update(s.ExcludeDeadEnds);
             m_DeadEndDistanceThreshold?.Update(s.DeadEndDistanceThreshold);
             m_MinStopsPerLine?.Update(s.MinStopsPerLine);

@@ -202,5 +202,7 @@
   "AutoBusLines.Status.NoMatchingLines": "No active bus lines found in {0}.",
   "AutoBusLines.Status.FreeFare": "Free ($0)",
   "AutoBusLines.UI.Fleet.BusType.NeedsDepotUpgrade": "Needs Electric Depot",
-  "AutoBusLines.Status.BusRequiresDepotUpgrade": "Selected bus type requires an Electric Bus Depot upgrade."
+  "AutoBusLines.Status.BusRequiresDepotUpgrade": "Selected bus type requires an Electric Bus Depot upgrade.",
+  "AutoBusLines.UI.Settings.ConnectHubs": "Connect Transit Hubs",
+  "AutoBusLines.UI.Settings.ConnectHubs.Desc": "Add express shuttle lines linking bus, train, metro, and other passenger stations."
 }

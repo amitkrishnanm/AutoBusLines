@@ -202,5 +202,7 @@
   "AutoBusLines.Status.NoMatchingLines": "No se encontraron líneas de autobús activas en {0}.",
   "AutoBusLines.Status.FreeFare": "Gratis ($0)",
   "AutoBusLines.UI.Fleet.BusType.NeedsDepotUpgrade": "Requiere cochera eléc.",
-  "AutoBusLines.Status.BusRequiresDepotUpgrade": "El autobús seleccionado requiere la mejora eléctrica de la cochera."
+  "AutoBusLines.Status.BusRequiresDepotUpgrade": "El autobús seleccionado requiere la mejora eléctrica de la cochera.",
+  "AutoBusLines.UI.Settings.ConnectHubs": "Conectar Centros de Transporte",
+  "AutoBusLines.UI.Settings.ConnectHubs.Desc": "Añadir líneas lanzadera exprés que conecten estaciones de autobús, tren, metro y otros nodos de pasajeros."
 }

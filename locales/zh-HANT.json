@@ -202,5 +202,7 @@
   "AutoBusLines.Status.NoMatchingLines": "在 {0} 中未找到營運中的巴士路線。",
   "AutoBusLines.Status.FreeFare": "免費 ($0)",
   "AutoBusLines.UI.Fleet.BusType.NeedsDepotUpgrade": "需電動巴士車廠升級",
-  "AutoBusLines.Status.BusRequiresDepotUpgrade": "所選車型需要車廠安裝電動巴士升級模組。"
+  "AutoBusLines.Status.BusRequiresDepotUpgrade": "所選車型需要車廠安裝電動巴士升級模組。",
+  "AutoBusLines.UI.Settings.ConnectHubs": "連接交通樞紐",
+  "AutoBusLines.UI.Settings.ConnectHubs.Desc": "新增快速接駁路線，串聯巴士總站、火車站、地鐵站等客運樞紐。"
 }

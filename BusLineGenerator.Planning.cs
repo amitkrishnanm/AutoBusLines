@@ -79,6 +79,7 @@ namespace AutoBusLines
             public HashSet<Entity> Served = new HashSet<Entity>();
             public HashSet<Entity> FailedSeeds = new HashSet<Entity>();
             public HashSet<int> UsedCorridors = new HashSet<int>();
+            public HashSet<Entity> ReservedPlatformBays = new HashSet<Entity>();
             public int MinStops;
             public int MaxStops;
             public float MaxRouteLength;
@@ -565,6 +566,10 @@ namespace AutoBusLines
             BuildDirectedRoadGraph(out ctx.NodeOutEdges, out ctx.NodePositions);
             IndexStopsByDirectedEdge(allGlobalStops, out ctx.EdgeForwardStops, out ctx.EdgeBackwardStops);
             PrecomputeStopInfo(ctx);
+            if (Mod.setting != null && Mod.setting.ConnectTransitHubs)
+            {
+                PlanHubConnectorLines(ctx);
+            }
             PlanStationHubLoops(ctx);
             return ctx;
         }
@@ -704,6 +709,301 @@ namespace AutoBusLines
         // Every passenger Bus Station gets dedicated neighborhood lines originating from platform bays
         // ------------------------------------------------------------------
 
+        private struct HubAnchor
+        {
+            public PlacedStop Stop;
+            public float3 StationPos;
+            public int RoadProxyIdx;
+        }
+
+        private bool IsStationInDistrict(Entity stationEntity, float3 stationPos, Entity districtFilter)
+        {
+            if (districtFilter == Entity.Null)
+                return true;
+
+            if (EntityManager.HasComponent<Game.Areas.CurrentDistrict>(stationEntity) &&
+                EntityManager.GetComponentData<Game.Areas.CurrentDistrict>(stationEntity).m_District == districtFilter)
+            {
+                return true;
+            }
+
+            Entity attachedRoad = Entity.Null;
+            if (EntityManager.HasComponent<Game.Objects.Attached>(stationEntity))
+                attachedRoad = EntityManager.GetComponentData<Game.Objects.Attached>(stationEntity).m_Parent;
+            else if (EntityManager.HasComponent<Game.Common.Owner>(stationEntity))
+                attachedRoad = EntityManager.GetComponentData<Game.Common.Owner>(stationEntity).m_Owner;
+
+            if (attachedRoad != Entity.Null && IsRoadInDistrict(attachedRoad, districtFilter))
+                return true;
+
+            return IsPointInDistrict(districtFilter, stationPos);
+        }
+
+        private int FindNearestRoadStopIndex(PlanContext ctx, float3 position, float maxRadius, HashSet<Entity> excludedStopIds)
+        {
+            int bestIdx = -1;
+            float bestDist = maxRadius;
+
+            for (int i = 0; i < ctx.Stops.Count; i++)
+            {
+                var st = ctx.Stops[i];
+                if (st.IsStationBay || !ctx.HasEdge[i])
+                    continue;
+                if (excludedStopIds != null && excludedStopIds.Contains(st.StopEntity))
+                    continue;
+
+                float d = math.distance(st.Position, position);
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    bestIdx = i;
+                }
+            }
+
+            return bestIdx;
+        }
+
+        private void PlanHubConnectorLines(PlanContext ctx)
+        {
+            if (_depotFinder == null)
+                return;
+
+            var candidateHubs = new List<HubInfo>();
+            var seenHubEntities = new HashSet<Entity>();
+
+            if (_depotFinder.PassengerStations.IsCreated)
+            {
+                for (int i = 0; i < _depotFinder.PassengerStations.Length; i++)
+                {
+                    var info = _depotFinder.PassengerStations[i];
+                    if (seenHubEntities.Add(info.HubEntity))
+                        candidateHubs.Add(info);
+                }
+            }
+
+            if (_depotFinder.BusStations.IsCreated)
+            {
+                for (int i = 0; i < _depotFinder.BusStations.Length; i++)
+                {
+                    Entity bs = _depotFinder.BusStations[i];
+                    if (seenHubEntities.Add(bs) && EntityManager.HasComponent<Game.Objects.Transform>(bs))
+                    {
+                        candidateHubs.Add(new HubInfo
+                        {
+                            HubEntity = bs,
+                            Position = EntityManager.GetComponentData<Game.Objects.Transform>(bs).m_Position,
+                            IsStation = true
+                        });
+                    }
+                }
+            }
+
+            if (candidateHubs.Count < 2)
+                return;
+
+            var anchors = new List<HubAnchor>();
+            var usedAnchorPositions = new List<float3>();
+            var usedStopIds = new HashSet<Entity>();
+
+            for (int i = 0; i < candidateHubs.Count; i++)
+            {
+                var hub = candidateHubs[i];
+                if (!EntityManager.Exists(hub.HubEntity))
+                    continue;
+                if (!IsStationInDistrict(hub.HubEntity, hub.Position, ctx.DistrictFilter))
+                    continue;
+
+                bool tooCloseToExistingHub = false;
+                for (int p = 0; p < usedAnchorPositions.Count; p++)
+                {
+                    if (math.distance(hub.Position, usedAnchorPositions[p]) < 150f)
+                    {
+                        tooCloseToExistingHub = true;
+                        break;
+                    }
+                }
+                if (tooCloseToExistingHub)
+                    continue;
+
+                PlacedStop anchorStop = default;
+                int proxyIdx = -1;
+                bool foundStop = false;
+
+                if (_depotFinder.StationToPlatforms.TryGetValue(hub.HubEntity, out var platforms) && platforms.Count > 0)
+                {
+                    for (int p = 0; p < platforms.Count; p++)
+                    {
+                        Entity bayEntity = platforms[p];
+                        if (!EntityManager.Exists(bayEntity) || !EntityManager.HasComponent<Game.Objects.Transform>(bayEntity))
+                            continue;
+
+                        var tr = EntityManager.GetComponentData<Game.Objects.Transform>(bayEntity);
+                        Entity attachedRoad = Entity.Null;
+                        if (EntityManager.HasComponent<Game.Objects.Attached>(bayEntity))
+                            attachedRoad = EntityManager.GetComponentData<Game.Objects.Attached>(bayEntity).m_Parent;
+                        else if (EntityManager.HasComponent<Game.Common.Owner>(bayEntity))
+                            attachedRoad = EntityManager.GetComponentData<Game.Common.Owner>(bayEntity).m_Owner;
+
+                        anchorStop = new PlacedStop
+                        {
+                            StopEntity = bayEntity,
+                            Position = tr.m_Position,
+                            Forward = math.mul(tr.m_Rotation, new float3(0, 0, 1)),
+                            RoadEntity = attachedRoad,
+                            HubEntity = hub.HubEntity,
+                            IsOutbound = true,
+                            IsStationBay = true,
+                            IsPreExisting = true
+                        };
+                        proxyIdx = FindNearestRoadStopIndex(ctx, hub.Position, 450f, null);
+                        foundStop = true;
+                        break;
+                    }
+                }
+
+                if (!foundStop)
+                {
+                    int roadStopIdx = FindNearestRoadStopIndex(ctx, hub.Position, 350f, usedStopIds);
+                    if (roadStopIdx >= 0)
+                    {
+                        var st = ctx.Stops[roadStopIdx];
+                        st.HubEntity = hub.HubEntity;
+                        anchorStop = st;
+                        proxyIdx = roadStopIdx;
+                        foundStop = true;
+                    }
+                }
+
+                if (foundStop)
+                {
+                    anchors.Add(new HubAnchor
+                    {
+                        Stop = anchorStop,
+                        StationPos = hub.Position,
+                        RoadProxyIdx = proxyIdx
+                    });
+                    usedAnchorPositions.Add(hub.Position);
+                    usedStopIds.Add(anchorStop.StopEntity);
+                }
+            }
+
+            if (anchors.Count < 2)
+                return;
+
+            log.Info($"PlanHubConnectorLines: Linking {anchors.Count} transit hubs via direct express shuttle loop(s)...");
+
+            var unvisited = new HashSet<int>();
+            for (int i = 0; i < anchors.Count; i++)
+                unvisited.Add(i);
+
+            int maxStops = math.max(ABSOLUTE_MIN_STOPS, ctx.MaxStops);
+            float maxSearchDist = math.clamp(ctx.MaxRouteLength * 0.8f, 6000f, 20000f);
+
+            int startIdx = 0;
+            bool seedFromPrevious = false;
+            while (unvisited.Count > 0)
+            {
+                if (!seedFromPrevious && !unvisited.Contains(startIdx))
+                {
+                    foreach (int idx in unvisited)
+                    {
+                        startIdx = idx;
+                        break;
+                    }
+                }
+
+                var loopIndices = new List<int> { startIdx };
+                unvisited.Remove(startIdx);
+                float totalLen = 0f;
+                int currentIdx = startIdx;
+                seedFromPrevious = false;
+
+                while (unvisited.Count > 0 && loopIndices.Count < maxStops)
+                {
+                    int bestNext = -1;
+                    float bestScore = float.MaxValue;
+                    float bestDist = 0f;
+
+                    var cur = anchors[currentIdx];
+                    foreach (int candIdx in unvisited)
+                    {
+                        var cand = anchors[candIdx];
+                        float straightDist = math.distance(cur.Stop.Position, cand.Stop.Position);
+                        float legDist = straightDist * 1.35f;
+
+                        if (cur.RoadProxyIdx >= 0 && cand.RoadProxyIdx >= 0)
+                        {
+                            if (!TryLegLength(ctx, cur.RoadProxyIdx, cand.RoadProxyIdx, maxSearchDist, out float roadDist))
+                                continue;
+                            legDist = roadDist;
+                        }
+
+                        float returnEst = math.distance(cand.Stop.Position, anchors[startIdx].Stop.Position) * 1.35f;
+                        if (loopIndices.Count >= ABSOLUTE_MIN_STOPS && (totalLen + legDist + returnEst > ctx.MaxRouteLength))
+                            continue;
+
+                        if (legDist < bestScore)
+                        {
+                            bestScore = legDist;
+                            bestDist = legDist;
+                            bestNext = candIdx;
+                        }
+                    }
+
+                    if (bestNext < 0)
+                        break;
+
+                    loopIndices.Add(bestNext);
+                    unvisited.Remove(bestNext);
+                    totalLen += bestDist;
+                    currentIdx = bestNext;
+                }
+
+                if (loopIndices.Count < 2)
+                {
+                    // Start a fresh unvisited seed if the previous transfer hub couldn't reach remaining unvisited hubs
+                    continue;
+                }
+
+                // If only 2 hubs remain in this shuttle, add 1 midpoint curbside stop so it satisfies ABSOLUTE_MIN_STOPS (3)
+                var tour = new List<PlacedStop>();
+                for (int k = 0; k < loopIndices.Count; k++)
+                {
+                    tour.Add(anchors[loopIndices[k]].Stop);
+                }
+
+                if (tour.Count == 2)
+                {
+                    float3 midPoint = (tour[0].Position + tour[1].Position) * 0.5f;
+                    var excludeIds = new HashSet<Entity> { tour[0].StopEntity, tour[1].StopEntity };
+                    int midIdx = FindNearestRoadStopIndex(ctx, midPoint, math.distance(tour[0].Position, tour[1].Position) * 0.65f, excludeIds);
+                    if (midIdx >= 0)
+                    {
+                        tour.Insert(1, ctx.Stops[midIdx]);
+                    }
+                }
+
+                if (tour.Count >= ABSOLUTE_MIN_STOPS)
+                {
+                    AcceptTour(ctx, tour);
+                    for (int k = 0; k < tour.Count; k++)
+                    {
+                        if (tour[k].IsStationBay)
+                            ctx.ReservedPlatformBays.Add(tour[k].StopEntity);
+                    }
+                    log.Info($"PlanHubConnectorLines: Created Hub Connector Line #{ctx.Tours.Count} linking {loopIndices.Count} hubs ({tour.Count} stops, est. {totalLen / 1000f:F1} km).");
+                }
+                else
+                {
+                    break;
+                }
+
+                // Anchor any additional overflow hub loop to the last reached hub so hubs stay linked as a network
+                startIdx = currentIdx;
+                seedFromPrevious = true;
+            }
+        }
+
         private void PlanStationHubLoops(PlanContext ctx)
         {
             if (_depotFinder == null || _depotFinder.BusStations.Length == 0)
@@ -761,37 +1061,10 @@ namespace AutoBusLines
                 }
 
                 // If scoped to a specific district, skip bus stations located outside the target district
-                if (ctx.DistrictFilter != Entity.Null)
+                if (!IsStationInDistrict(stationEntity, stationPos, ctx.DistrictFilter))
                 {
-                    bool stationInDistrict = false;
-                    if (EntityManager.HasComponent<Game.Areas.CurrentDistrict>(stationEntity) &&
-                        EntityManager.GetComponentData<Game.Areas.CurrentDistrict>(stationEntity).m_District == ctx.DistrictFilter)
-                    {
-                        stationInDistrict = true;
-                    }
-                    else
-                    {
-                        Entity attachedRoad = Entity.Null;
-                        if (EntityManager.HasComponent<Game.Objects.Attached>(stationEntity))
-                            attachedRoad = EntityManager.GetComponentData<Game.Objects.Attached>(stationEntity).m_Parent;
-                        else if (EntityManager.HasComponent<Game.Common.Owner>(stationEntity))
-                            attachedRoad = EntityManager.GetComponentData<Game.Common.Owner>(stationEntity).m_Owner;
-
-                        if (attachedRoad != Entity.Null && IsRoadInDistrict(attachedRoad, ctx.DistrictFilter))
-                        {
-                            stationInDistrict = true;
-                        }
-                        else if (IsPointInDistrict(ctx.DistrictFilter, stationPos))
-                        {
-                            stationInDistrict = true;
-                        }
-                    }
-
-                    if (!stationInDistrict)
-                    {
-                        log.Info($"PlanStationHubLoops: Skipping Bus Station {stationEntity.Index} outside target district filter.");
-                        continue;
-                    }
+                    log.Info($"PlanStationHubLoops: Skipping Bus Station {stationEntity.Index} outside target district filter.");
+                    continue;
                 }
 
                 // 1. Gather unserved candidate curbside stops within maxStationRadius of this station
@@ -845,6 +1118,10 @@ namespace AutoBusLines
                 {
                     var bay = platformStops[bayIndex];
                     bayIndex++;
+
+                    // Leave Hub Connector bay dedicated when this station has additional unused platform bays
+                    if (platformStops.Count > 1 && ctx.ReservedPlatformBays.Contains(bay.StopEntity))
+                        continue;
 
                     // Sort remaining candidates by proximity to the station
                     candidateStops.Sort((a, b) => math.distance(a.Position, stationPos).CompareTo(math.distance(b.Position, stationPos)));

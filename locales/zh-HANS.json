@@ -202,5 +202,7 @@
   "AutoBusLines.Status.NoMatchingLines": "在 {0} 中未找到运营中的巴士线路。",
   "AutoBusLines.Status.FreeFare": "免费 ($0)",
   "AutoBusLines.UI.Fleet.BusType.NeedsDepotUpgrade": "需电动巴士车库升级",
-  "AutoBusLines.Status.BusRequiresDepotUpgrade": "所选车型需要车库安装电动巴士升级模块。"
+  "AutoBusLines.Status.BusRequiresDepotUpgrade": "所选车型需要车库安装电动巴士升级模块。",
+  "AutoBusLines.UI.Settings.ConnectHubs": "连接交通枢纽",
+  "AutoBusLines.UI.Settings.ConnectHubs.Desc": "添加快速接驳线路，连接巴士总站、火车站、地铁站等客运枢纽。"
 }

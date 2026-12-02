@@ -54,6 +54,7 @@ const buildProgressBinding = bindValue<number>("autoBusLines", "buildProgress", 
 
 // Settings bindings
 const enablePlanModeBinding = bindValue<boolean>("autoBusLines", "enablePlanMode", true);
+const connectTransitHubsBinding = bindValue<boolean>("autoBusLines", "connectTransitHubs", false);
 const excludeDeadEndsBinding = bindValue<boolean>("autoBusLines", "excludeDeadEnds", true);
 const deadEndThresholdBinding = bindValue<number>("autoBusLines", "deadEndDistanceThreshold", 300);
 const minStopsBinding = bindValue<number>("autoBusLines", "minStopsPerLine", 6);
@@ -68,7 +69,7 @@ const busVehicleOptionsBinding = bindValue<string>("autoBusLines", "busVehicleOp
 const defaultTicketPriceBinding = bindValue<number>("autoBusLines", "defaultTicketPrice", 8);
 const ticketPriceMaxBinding = bindValue<number>("autoBusLines", "ticketPriceMax", 50);
 const customizationStatusBinding = bindValue<string>("autoBusLines", "customizationStatus", "");
-const modVersionBinding = bindValue<string>("autoBusLines", "modVersion", "2.1.3");
+const modVersionBinding = bindValue<string>("autoBusLines", "modVersion", "2.1.4");
 
 // District & Stops-only bindings
 const districtsListBinding = bindValue<string>("autoBusLines", "districtsList", "[]");
@@ -358,6 +359,7 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
 
     // Settings values
     const enablePlanMode = useValue(enablePlanModeBinding);
+    const connectTransitHubs = useValue(connectTransitHubsBinding);
     const excludeDeadEnds = useValue(excludeDeadEndsBinding);
     const deadEndThreshold = useValue(deadEndThresholdBinding);
     const minStops = useValue(minStopsBinding);
@@ -1211,6 +1213,21 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                 {/* Route & Line Sizing */}
                 <div className={styles.settingsGroup}>
                     <div className={styles.settingsGroupTitle}>{t("Settings.Sizing", "Route & Line Sizing")}</div>
+
+                    <div className={styles.settingsRow}>
+                        <div className={styles.settingInfo}>
+                            <span className={styles.settingTitle}>{t("Settings.ConnectHubs", "Connect Transit Hubs")}</span>
+                            <span className={styles.settingDesc}>
+                                {t("Settings.ConnectHubs.Desc", "Add express shuttle lines linking bus, train, metro, and other passenger stations.")}
+                            </span>
+                        </div>
+                        <div className={styles.settingControl}>
+                            <Checkbox
+                                isChecked={connectTransitHubs}
+                                onValueToggle={(checked) => trigger("autoBusLines", "setConnectTransitHubs", checked)}
+                            />
+                        </div>
+                    </div>
 
                     <div className={styles.settingsRow}>
                         <div className={styles.settingInfo}>

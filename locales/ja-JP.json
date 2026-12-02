@@ -202,5 +202,7 @@
   "AutoBusLines.Status.NoMatchingLines": "{0} 内に稼働中のバス路線が見つかりません。",
   "AutoBusLines.Status.FreeFare": "無料 ($0)",
   "AutoBusLines.UI.Fleet.BusType.NeedsDepotUpgrade": "電気車庫アップグレード要",
-  "AutoBusLines.Status.BusRequiresDepotUpgrade": "選択した車種には電気バス車庫のアップグレードが必要です。"
+  "AutoBusLines.Status.BusRequiresDepotUpgrade": "選択した車種には電気バス車庫のアップグレードが必要です。",
+  "AutoBusLines.UI.Settings.ConnectHubs": "交通ハブを接続",
+  "AutoBusLines.UI.Settings.ConnectHubs.Desc": "バスターミナル・鉄道駅・地下鉄駅などの旅客駅同士を結ぶ急行シャトル路線を追加します。"
 }

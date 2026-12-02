@@ -202,5 +202,7 @@
   "AutoBusLines.Status.NoMatchingLines": "Aucune ligne de bus active trouvée dans {0}.",
   "AutoBusLines.Status.FreeFare": "Gratuit ($0)",
   "AutoBusLines.UI.Fleet.BusType.NeedsDepotUpgrade": "Dépôt élec. requis",
-  "AutoBusLines.Status.BusRequiresDepotUpgrade": "Le modèle sélectionné nécessite l’amélioration électrique du dépôt."
+  "AutoBusLines.Status.BusRequiresDepotUpgrade": "Le modèle sélectionné nécessite l’amélioration électrique du dépôt.",
+  "AutoBusLines.UI.Settings.ConnectHubs": "Relier les Pôles de Transport",
+  "AutoBusLines.UI.Settings.ConnectHubs.Desc": "Ajouter des navettes express reliant les gares routières, ferroviaires, stations de métro et autres pôles passagers."
 }

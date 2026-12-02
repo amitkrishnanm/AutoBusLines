@@ -202,5 +202,7 @@
   "AutoBusLines.Status.NoMatchingLines": "Keine aktiven Buslinien in {0} gefunden.",
   "AutoBusLines.Status.FreeFare": "Kostenlos ($0)",
   "AutoBusLines.UI.Fleet.BusType.NeedsDepotUpgrade": "Elektro-Depot nötig",
-  "AutoBusLines.Status.BusRequiresDepotUpgrade": "Gewählter Bustyp erfordert ein Elektrobus-Depot-Upgrade."
+  "AutoBusLines.Status.BusRequiresDepotUpgrade": "Gewählter Bustyp erfordert ein Elektrobus-Depot-Upgrade.",
+  "AutoBusLines.UI.Settings.ConnectHubs": "Verkehrsknoten verbinden",
+  "AutoBusLines.UI.Settings.ConnectHubs.Desc": "Express-Shuttlelinien hinzufügen, die Bus-, Zug-, U-Bahn- und andere Personenbahnhöfe verbinden."
 }

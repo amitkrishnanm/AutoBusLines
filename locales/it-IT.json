@@ -202,5 +202,7 @@
   "AutoBusLines.Status.NoMatchingLines": "Nessuna linea bus attiva trovata in {0}.",
   "AutoBusLines.Status.FreeFare": "Gratis ($0)",
   "AutoBusLines.UI.Fleet.BusType.NeedsDepotUpgrade": "Richiede deposito elett.",
-  "AutoBusLines.Status.BusRequiresDepotUpgrade": "Il modello selezionato richiede il potenziamento elettrico del deposito."
+  "AutoBusLines.Status.BusRequiresDepotUpgrade": "Il modello selezionato richiede il potenziamento elettrico del deposito.",
+  "AutoBusLines.UI.Settings.ConnectHubs": "Collega Hub di Trasporto",
+  "AutoBusLines.UI.Settings.ConnectHubs.Desc": "Aggiungi navette rapide che collegano stazioni di autobus, treni, metro e altri terminal passeggeri."
 }

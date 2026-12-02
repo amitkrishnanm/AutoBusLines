@@ -202,5 +202,7 @@
   "AutoBusLines.Status.NoMatchingLines": "{0}에서 활성 버스 노선을 찾을 수 없습니다.",
   "AutoBusLines.Status.FreeFare": "무료 ($0)",
   "AutoBusLines.UI.Fleet.BusType.NeedsDepotUpgrade": "전기 차고지 필요",
-  "AutoBusLines.Status.BusRequiresDepotUpgrade": "선택한 차종을 사용하려면 전기 버스 차고지 업그레이드가 필요합니다."
+  "AutoBusLines.Status.BusRequiresDepotUpgrade": "선택한 차종을 사용하려면 전기 버스 차고지 업그레이드가 필요합니다.",
+  "AutoBusLines.UI.Settings.ConnectHubs": "교통 허브 연결",
+  "AutoBusLines.UI.Settings.ConnectHubs.Desc": "버스 터미널, 기차역, 지하철역 등 여객 환승 허브를 잇는 급행 셔틀 노선을 추가합니다."
 }

@@ -202,5 +202,7 @@
   "AutoBusLines.Status.NoMatchingLines": "В «{0}» не найдено активных автобусных линий.",
   "AutoBusLines.Status.FreeFare": "Бесплатно ($0)",
   "AutoBusLines.UI.Fleet.BusType.NeedsDepotUpgrade": "Нужно электродепо",
-  "AutoBusLines.Status.BusRequiresDepotUpgrade": "Выбранная модель требует улучшения электродепо."
+  "AutoBusLines.Status.BusRequiresDepotUpgrade": "Выбранная модель требует улучшения электродепо.",
+  "AutoBusLines.UI.Settings.ConnectHubs": "Связать Транспортные Хабы",
+  "AutoBusLines.UI.Settings.ConnectHubs.Desc": "Добавить экспресс-маршруты между автовокзалами, ж/д станциями, метро и другими пассажирскими терминалами."
 }

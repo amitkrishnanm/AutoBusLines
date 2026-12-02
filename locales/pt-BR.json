@@ -202,5 +202,7 @@
   "AutoBusLines.Status.NoMatchingLines": "Nenhuma linha de ônibus ativa encontrada em {0}.",
   "AutoBusLines.Status.FreeFare": "Grátis ($0)",
   "AutoBusLines.UI.Fleet.BusType.NeedsDepotUpgrade": "Requer garagem elétr.",
-  "AutoBusLines.Status.BusRequiresDepotUpgrade": "O modelo selecionado requer a melhoria elétrica na garagem."
+  "AutoBusLines.Status.BusRequiresDepotUpgrade": "O modelo selecionado requer a melhoria elétrica na garagem.",
+  "AutoBusLines.UI.Settings.ConnectHubs": "Conectar Terminais de Transporte",
+  "AutoBusLines.UI.Settings.ConnectHubs.Desc": "Adicionar linhas expressas conectando estações de ônibus, trem, metrô e outros terminais de passageiros."
 }
