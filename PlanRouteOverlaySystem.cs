@@ -62,8 +62,12 @@ namespace AutoBusLines
 
         protected override void OnUpdate()
         {
+            bool panelOpen = AutoBusLinesUISystem.Instance != null && AutoBusLinesUISystem.Instance.IsPanelVisible;
             int hoveredRouteId = AutoBusLinesUISystem.HoveredRouteId;
-            if (hoveredRouteId <= 0)
+            int hoveredDiagIdx = AutoBusLinesUISystem.HoveredDiagnosticIndex;
+            bool showDiags = panelOpen && (Mod.setting == null || Mod.setting.HighlightDiagnostics);
+
+            if (hoveredRouteId <= 0 && !showDiags)
                 return;
 
             if (m_OverlayRenderSystem == null)
@@ -78,62 +82,106 @@ namespace AutoBusLines
                 if (m_BusLineGenerator == null) return;
             }
 
-            // Ensure route curves and stop positions are cached
-            if (!s_CachedCurves.TryGetValue(hoveredRouteId, out var curves) ||
-                !s_CachedStopPositions.TryGetValue(hoveredRouteId, out var stopPositions) ||
-                !s_CachedColors.TryGetValue(hoveredRouteId, out var routeColor))
-            {
-                var route = m_BusLineGenerator.GetActivePlannedRoute(hoveredRouteId);
-                if (route == null || route.Stops == null || route.Stops.Count < 2)
-                    return;
+            var diagnostics = showDiags ? m_BusLineGenerator.LatestDiagnostics?.Diagnostics : null;
+            bool hasDiagToDraw = diagnostics != null && diagnostics.Count > 0;
 
-                BuildRouteOverlay(route, out curves, out stopPositions, out routeColor);
-                s_CachedCurves[hoveredRouteId] = curves;
-                s_CachedStopPositions[hoveredRouteId] = stopPositions;
-                s_CachedColors[hoveredRouteId] = routeColor;
+            List<Bezier4x3> curves = null;
+            List<float3> stopPositions = null;
+            Color routeColor = default;
+            bool hasRouteToDraw = false;
+
+            if (hoveredRouteId > 0)
+            {
+                // Ensure route curves and stop positions are cached
+                if (!s_CachedCurves.TryGetValue(hoveredRouteId, out curves) ||
+                    !s_CachedStopPositions.TryGetValue(hoveredRouteId, out stopPositions) ||
+                    !s_CachedColors.TryGetValue(hoveredRouteId, out routeColor))
+                {
+                    var route = m_BusLineGenerator.GetActivePlannedRoute(hoveredRouteId);
+                    if (route != null && route.Stops != null && route.Stops.Count >= 2)
+                    {
+                        BuildRouteOverlay(route, out curves, out stopPositions, out routeColor);
+                        s_CachedCurves[hoveredRouteId] = curves;
+                        s_CachedStopPositions[hoveredRouteId] = stopPositions;
+                        s_CachedColors[hoveredRouteId] = routeColor;
+                    }
+                }
+
+                hasRouteToDraw = curves != null && curves.Count > 0;
             }
 
-            if (curves == null || curves.Count == 0)
+            if (!hasRouteToDraw && !hasDiagToDraw)
                 return;
 
             var overlayBuffer = m_OverlayRenderSystem.GetBuffer(out JobHandle deps);
             deps.Complete();
 
-            Color outlineColor = new Color(0.08f, 0.08f, 0.08f, 0.85f);
-            Color stopOutlineColor = Color.white;
-
-            // 1. Draw 3D road line ribbon along the road network
-            for (int i = 0; i < curves.Count; i++)
+            // 0. Draw Road Network Health Diagnostics (Disconnected Islands, One-Way Traps, Broken Lines)
+            if (hasDiagToDraw)
             {
-                overlayBuffer.DrawCurve(
-                    outlineColor,
-                    routeColor,
-                    0.8f,
-                    OverlayRenderSystem.StyleFlags.Projected,
-                    curves[i],
-                    4.5f
-                );
+                for (int d = 0; d < diagnostics.Count; d++)
+                {
+                    var item = diagnostics[d];
+                    bool isHoveredDiag = (d == hoveredDiagIdx);
+                    bool isIsland = item.Kind == "DisconnectedIsland";
+
+                    Color diagOutline = isHoveredDiag
+                        ? new Color(1f, 0.94f, 0.25f, 1f)
+                        : (isIsland ? new Color(0.92f, 0.22f, 0.22f, 0.95f) : new Color(0.96f, 0.62f, 0.12f, 0.95f));
+                    Color diagFill = isIsland
+                        ? new Color(0.92f, 0.22f, 0.22f, isHoveredDiag ? 0.32f : 0.18f)
+                        : new Color(0.96f, 0.62f, 0.12f, isHoveredDiag ? 0.35f : 0.20f);
+
+                    float radius = isIsland ? (isHoveredDiag ? 30f : 24f) : (isHoveredDiag ? 20f : 15f);
+                    overlayBuffer.DrawCircle(
+                        diagOutline,
+                        diagFill,
+                        isHoveredDiag ? 2.4f : 1.5f,
+                        OverlayRenderSystem.StyleFlags.Projected,
+                        default,
+                        new float3(item.X, item.Y, item.Z),
+                        radius);
+                }
             }
 
-            // 2. Draw 3D stop markers projected on the road
-            int hoveredStopIdx = AutoBusLinesUISystem.HoveredStopIndex;
-            for (int i = 0; i < stopPositions.Count; i++)
+            if (hasRouteToDraw)
             {
-                bool isHighlightedStop = (hoveredStopIdx > 0 && i + 1 == hoveredStopIdx);
-                float diameter = isHighlightedStop ? 10.0f : (i == 0 ? 8.5f : 6.8f);
-                Color fill = isHighlightedStop ? new Color(1f, 0.92f, 0.23f, 1f) : routeColor;
-                Color outline = isHighlightedStop ? Color.white : stopOutlineColor;
-                float outlineW = isHighlightedStop ? 1.5f : 1.0f;
+                Color outlineColor = new Color(0.08f, 0.08f, 0.08f, 0.85f);
+                Color stopOutlineColor = Color.white;
 
-                overlayBuffer.DrawCircle(
-                    outline,
-                    fill,
-                    outlineW,
-                    OverlayRenderSystem.StyleFlags.Projected,
-                    default,
-                    stopPositions[i],
-                    diameter
-                );
+                // 1. Draw 3D road line ribbon along the road network
+                for (int i = 0; i < curves.Count; i++)
+                {
+                    overlayBuffer.DrawCurve(
+                        outlineColor,
+                        routeColor,
+                        0.8f,
+                        OverlayRenderSystem.StyleFlags.Projected,
+                        curves[i],
+                        4.5f
+                    );
+                }
+
+                // 2. Draw 3D stop markers projected on the road
+                int hoveredStopIdx = AutoBusLinesUISystem.HoveredStopIndex;
+                for (int i = 0; i < stopPositions.Count; i++)
+                {
+                    bool isHighlightedStop = (hoveredStopIdx > 0 && i + 1 == hoveredStopIdx);
+                    float diameter = isHighlightedStop ? 10.0f : (i == 0 ? 8.5f : 6.8f);
+                    Color fill = isHighlightedStop ? new Color(1f, 0.92f, 0.23f, 1f) : routeColor;
+                    Color outline = isHighlightedStop ? Color.white : stopOutlineColor;
+                    float outlineW = isHighlightedStop ? 1.5f : 1.0f;
+
+                    overlayBuffer.DrawCircle(
+                        outline,
+                        fill,
+                        outlineW,
+                        OverlayRenderSystem.StyleFlags.Projected,
+                        default,
+                        stopPositions[i],
+                        diameter
+                    );
+                }
             }
 
             m_OverlayRenderSystem.AddBufferWriter(default);

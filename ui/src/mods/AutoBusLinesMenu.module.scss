@@ -17,13 +17,17 @@
   position: absolute;
   top: -3rem;
   right: -3rem;
-  background-color: #3182ce;
+  background-color: #2563eb;
   color: #ffffff;
   font-size: 10rem;
   font-weight: 700;
   border-radius: 9999px;
   padding: 1rem 5rem;
   line-height: 1.2;
-  box-shadow: 0 2rem 4rem rgba(0, 0, 0, 0.4);
+  box-shadow: 0 2rem 4rem rgba(0, 0, 0, 0.45);
   pointer-events: none;
+}
+
+.badgeWarn {
+  background-color: #ea580c;
 }

@@ -65,6 +65,9 @@ namespace AutoBusLines
         [SettingsUIHidden]
         public int DeadEndDistanceThreshold { get; set; } = 300;
 
+        [SettingsUIHidden]
+        public bool HighlightDiagnostics { get; set; } = true;
+
         public static readonly List<string> DiscoveredStopPrefabNames = new List<string>
         {
             "EU_BusStop01",
@@ -233,6 +236,7 @@ namespace AutoBusLines
             MaxRouteLength = 15000;
             StopDensity = StopDensityMode.Balanced;
             TargetStopSpacing = 200;
+            HighlightDiagnostics = true;
         }
     }
 }

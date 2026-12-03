@@ -159,6 +159,10 @@ namespace AutoBusLines
                 if (EntityManager.HasComponent<TransportDepotData>(prefabEntity))
                 {
                     var depotData = EntityManager.GetComponentData<TransportDepotData>(prefabEntity);
+                    if (EntityManager.HasBuffer<InstalledUpgrade>(entity))
+                    {
+                        UpgradeUtils.CombineStats(EntityManager, ref depotData, EntityManager.GetBuffer<InstalledUpgrade>(entity));
+                    }
                     if (depotData.m_TransportType == TransportType.Bus)
                     {
                         var pos = depotTransforms[i].m_Position;

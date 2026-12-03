@@ -690,10 +690,41 @@ namespace AutoBusLines
 
                     if (EntityManager.Exists(st.RoadEntity) && !EntityManager.HasComponent<Deleted>(st.RoadEntity))
                     {
-                        if (TryCreateBusStopEntity(st.RoadEntity, st.RoadT, st.Position, st.Forward, st.HubEntity,
+                        float roadT = st.RoadT;
+                        float3 stopPos = st.Position;
+                        quaternion? rotOverride = st.HasRotationOverride ? st.RotationOverride : (quaternion?)null;
+                        bool blockedAtBuildTime = false;
+
+                        if (EntityManager.HasComponent<Curve>(st.RoadEntity))
+                        {
+                            var roadCurve = EntityManager.GetComponentData<Curve>(st.RoadEntity);
+                            float3 roadCenterPos = MathUtils.Position(roadCurve.m_Bezier, roadT);
+                            float2 curbOutwardXZ = stopPos.xz - roadCenterPos.xz;
+                            if (HasConflictingNonBusStopNearPosition(st.RoadEntity, stopPos, curbOutwardXZ, minClearance: 14f))
+                            {
+                                bool isRightSide = math.dot(math.cross(new float3(0f, 1f, 0f), st.Forward).xz, curbOutwardXZ) >= 0f;
+                                float3 approxCurbNormal = math.normalizesafe(new float3(curbOutwardXZ.x, 0f, curbOutwardXZ.y));
+                                if (st.PrefabEntity != Entity.Null &&
+                                    TrySnapToRoadCurbAreaWithShift(
+                                        st.RoadEntity, roadT, roadCenterPos, approxCurbNormal, isRightSide, st.PrefabEntity,
+                                        out float3 shiftedPos, out quaternion shiftedRot, out float shiftedT, out _))
+                                {
+                                    stopPos = shiftedPos;
+                                    rotOverride = shiftedRot;
+                                    roadT = shiftedT;
+                                }
+                                else
+                                {
+                                    blockedAtBuildTime = true;
+                                }
+                            }
+                        }
+
+                        if (!blockedAtBuildTime &&
+                            TryCreateBusStopEntity(st.RoadEntity, roadT, stopPos, st.Forward, st.HubEntity,
                                                    st.CorridorIndex, st.SpanOrderInCorridor, st.IsOutbound,
                                                    st.PrefabEntity, out PlacedStop realPlacedStop,
-                                                   st.HasRotationOverride ? st.RotationOverride : (quaternion?)null,
+                                                   rotOverride,
                                                    markRoadUpdated: false))
                         {
                             _virtualToRealEntityMap[st.StopEntity.Index] = realPlacedStop.StopEntity;
@@ -1044,8 +1075,8 @@ namespace AutoBusLines
                 _currentPlanSeed = 0;
                 _plannedTours.Clear();
                 _plannedTourColors.Clear();
-                AutoBusLinesUISystem.Instance?.SetBuildProgress(0f, "idle", ModLocalization.Status("PlanDiscarded", "Plan discarded."));
-                AutoBusLinesUISystem.Instance?.UpdatePlan(null, 0, ModLocalization.Status("PlanDiscarded", "Plan discarded."));
+                AutoBusLinesUISystem.Instance?.SetBuildProgress(0f, "idle", ModLocalization.Status("PlanDiscardedNone", "Transit plan discarded. No lines or stops were placed."));
+                AutoBusLinesUISystem.Instance?.UpdatePlan(null, 0, ModLocalization.Status("PlanDiscardedNone", "Transit plan discarded. No lines or stops were placed."));
                 return;
             }
 
@@ -1053,6 +1084,7 @@ namespace AutoBusLines
             {
                 _isRepairRequested = false;
                 ExecuteRepairBrokenRoutes();
+                AutoBusLinesUISystem.Instance?.UpdateNetworkStats();
                 return;
             }
 
@@ -1681,6 +1713,113 @@ namespace AutoBusLines
 
             log.Info($"Stage 1 Complete: Placed {_totalStopsPlaced} roadside bus stops and planned {_plannedTours.Count} bus lines. Yielding {INDEXING_DELAY_FRAMES} simulation frames for spatial quadtrees and net indexing to settle before drawing routes...");
             return;
+        }
+
+        public string GetNetworkStatsJson()
+        {
+            int existingLines = 0;
+            int brokenLines = 0;
+            int existingStops = 0;
+            int depots = 0;
+
+            var lineQuery = GetEntityQuery(new EntityQueryDesc
+            {
+                All = new ComponentType[]
+                {
+                    ComponentType.ReadOnly<Game.Routes.TransportLine>(),
+                    ComponentType.ReadOnly<PrefabRef>(),
+                },
+                None = new ComponentType[]
+                {
+                    ComponentType.ReadOnly<Deleted>(),
+                    ComponentType.ReadOnly<Game.Tools.Temp>(),
+                }
+            });
+
+            using (var lines = lineQuery.ToEntityArray(Allocator.Temp))
+            {
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    Entity lineEnt = lines[i];
+                    if (!EntityManager.HasComponent<PrefabRef>(lineEnt)) continue;
+                    var prefabRef = EntityManager.GetComponentData<PrefabRef>(lineEnt);
+                    if (!EntityManager.HasComponent<TransportLineData>(prefabRef.m_Prefab)) continue;
+                    var lineData = EntityManager.GetComponentData<TransportLineData>(prefabRef.m_Prefab);
+                    if (lineData.m_TransportType != TransportType.Bus || !lineData.m_PassengerTransport) continue;
+
+                    existingLines++;
+                    if (EntityManager.HasBuffer<RouteSegment>(lineEnt))
+                    {
+                        var segs = EntityManager.GetBuffer<RouteSegment>(lineEnt);
+                        for (int s = 0; s < segs.Length; s++)
+                        {
+                            Entity segEnt = segs[s].m_Segment;
+                            if (!EntityManager.Exists(segEnt) || EntityManager.HasComponent<Deleted>(segEnt)) continue;
+                            if (!IsSegmentPathPending(segEnt) && IsSegmentBrokenCompleted(segEnt))
+                            {
+                                brokenLines++;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+
+            var stopQuery = GetEntityQuery(new EntityQueryDesc
+            {
+                All = new ComponentType[]
+                {
+                    ComponentType.ReadOnly<Game.Routes.BusStop>(),
+                    ComponentType.ReadOnly<Game.Routes.TransportStop>(),
+                },
+                None = new ComponentType[]
+                {
+                    ComponentType.ReadOnly<Deleted>(),
+                    ComponentType.ReadOnly<Game.Tools.Temp>(),
+                    ComponentType.ReadOnly<Game.Objects.OutsideConnection>(),
+                    ComponentType.ReadOnly<Game.Net.OutsideConnection>(),
+                }
+            });
+            existingStops = stopQuery.CalculateEntityCount();
+
+            var depotQuery = GetEntityQuery(new EntityQueryDesc
+            {
+                All = new ComponentType[]
+                {
+                    ComponentType.ReadOnly<Game.Buildings.TransportDepot>(),
+                    ComponentType.ReadOnly<PrefabRef>(),
+                },
+                None = new ComponentType[]
+                {
+                    ComponentType.ReadOnly<Deleted>(),
+                    ComponentType.ReadOnly<Game.Tools.Temp>(),
+                }
+            });
+
+            using (var depotArr = depotQuery.ToEntityArray(Allocator.Temp))
+            {
+                for (int i = 0; i < depotArr.Length; i++)
+                {
+                    Entity dep = depotArr[i];
+                    if (!EntityManager.HasComponent<PrefabRef>(dep)) continue;
+                    var prefabRef = EntityManager.GetComponentData<PrefabRef>(dep);
+                    TransportDepotData depotData = EntityManager.HasComponent<TransportDepotData>(prefabRef.m_Prefab)
+                        ? EntityManager.GetComponentData<TransportDepotData>(prefabRef.m_Prefab)
+                        : default;
+                    if (EntityManager.HasBuffer<Game.Buildings.InstalledUpgrade>(dep))
+                    {
+                        var upgrades = EntityManager.GetBuffer<Game.Buildings.InstalledUpgrade>(dep);
+                        UpgradeUtils.CombineStats(EntityManager, ref depotData, upgrades);
+                    }
+                    if (depotData.m_TransportType == TransportType.Bus)
+                    {
+                        depots++;
+                    }
+                }
+            }
+
+            int issues = brokenLines + (depots == 0 ? 1 : 0);
+            return $"{{\"ExistingLineCount\":{existingLines},\"ExistingStopCount\":{existingStops},\"BusDepotCount\":{depots},\"BrokenLineCount\":{brokenLines},\"Issues\":{issues}}}";
         }
 
     }

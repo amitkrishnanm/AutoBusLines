@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { bindValue, trigger, useValue } from "cs2/api";
-import { Panel, Button, Icon, Scrollable, Tooltip, ConfirmationDialog, Portal } from "cs2/ui";
+import { Button, Icon, Scrollable, Tooltip, ConfirmationDialog, Portal } from "cs2/ui";
 import { Checkbox } from "./components/Checkbox";
 import { getBusStopModelInfo, BUS_STOP_MODELS } from "./busStopModels";
 import { useTranslation } from "./useTranslation";
@@ -45,6 +45,43 @@ interface BusVehicleOption {
     isSupported: boolean;
 }
 
+interface NetworkStatsSummary {
+    ExistingLineCount: number;
+    ExistingStopCount: number;
+    BusDepotCount: number;
+    BrokenLineCount: number;
+    Issues: number;
+}
+
+interface DiagnosticItem {
+    Kind: string;
+    EdgeEntityIndex: number;
+    X: number;
+    Y: number;
+    Z: number;
+    Title: string;
+    Detail: string;
+    LengthMeters: number;
+}
+
+interface NetworkHealthSummary {
+    RoadEdgeCount: number;
+    DrivableEdgeCount: number;
+    IslandCount: number;
+    ReachableIslandCount: number;
+    DisconnectedIslandCount: number;
+    BusDepotCount: number;
+    BusStationCount: number;
+    OneWayTrapCount: number;
+    BrokenLineCount: number;
+    ExistingStopCount: number;
+    ExistingLineCount: number;
+    Issues: number;
+    CanPlan: boolean;
+    PrimaryWarning: string;
+    Diagnostics: DiagnosticItem[];
+}
+
 const planStatusBinding = bindValue<string>("autoBusLines", "planStatus", "idle");
 const planJsonBinding = bindValue<string>("autoBusLines", "planJson", "[]");
 const statusMessageBinding = bindValue<string>("autoBusLines", "statusMessage", "");
@@ -70,6 +107,9 @@ const defaultTicketPriceBinding = bindValue<number>("autoBusLines", "defaultTick
 const ticketPriceMaxBinding = bindValue<number>("autoBusLines", "ticketPriceMax", 50);
 const customizationStatusBinding = bindValue<string>("autoBusLines", "customizationStatus", "");
 const modVersionBinding = bindValue<string>("autoBusLines", "modVersion", "2.1.4");
+const networkStatsJsonBinding = bindValue<string>("autoBusLines", "networkStatsJson", "{}");
+const diagnosticsJsonBinding = bindValue<string>("autoBusLines", "diagnosticsJson", "{}");
+const highlightDiagBinding = bindValue<boolean>("autoBusLines", "highlightDiagnostics", true);
 
 // District & Stops-only bindings
 const districtsListBinding = bindValue<string>("autoBusLines", "districtsList", "[]");
@@ -137,6 +177,21 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
         return this.props.children;
     }
 }
+
+interface ToggleSwitchProps {
+    checked: boolean;
+    onChange: (val: boolean) => void;
+}
+
+const ToggleSwitch: React.FC<ToggleSwitchProps> = ({ checked, onChange }) => (
+    <button
+        type="button"
+        className={`${styles.toggleBtn} ${checked ? styles.toggleBtnOn : ""}`}
+        onClick={() => onChange(!checked)}
+    >
+        {checked ? "ON" : "OFF"}
+    </button>
+);
 
 interface SliderInputProps {
     value: number;
@@ -210,10 +265,24 @@ const SliderInput: React.FC<SliderInputProps> = ({
 
     return (
         <div className={styles.sliderControlContainer}>
+            <button
+                type="button"
+                className={styles.stepBtn}
+                onClick={() => onChange(Math.max(min, value - step))}
+            >
+                -
+            </button>
             <div className={styles.sliderTrack} onMouseDown={handleTrackMouseDown}>
                 <div className={styles.sliderFill} style={{ width: `${percentage}%` }} />
                 <div className={styles.sliderThumb} style={{ left: `${percentage}%` }} />
             </div>
+            <button
+                type="button"
+                className={styles.stepBtn}
+                onClick={() => onChange(Math.min(max, value + step))}
+            >
+                +
+            </button>
             <div className={styles.sliderInputBox}>
                 <input
                     type="text"
@@ -375,6 +444,9 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
     const ticketPriceMax = useValue(ticketPriceMaxBinding);
     const customizationStatus = useValue(customizationStatusBinding);
     const modVersion = useValue(modVersionBinding);
+    const networkStatsJson = useValue(networkStatsJsonBinding);
+    const diagnosticsJson = useValue(diagnosticsJsonBinding);
+    const highlightDiag = useValue(highlightDiagBinding);
 
     // District & Stops-only values
     const districtsListJson = useValue(districtsListBinding);
@@ -383,7 +455,11 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
 
     const [activeTab, setActiveTab] = useState<TabMode>("lines");
     const [expandedRoutes, setExpandedRoutes] = useState<Record<number, boolean>>({});
-    const [position, setPosition] = useState({ x: 260, y: 90 });
+    const [diagExpanded, setDiagExpanded] = useState(true);
+    const [position, setPosition] = useState(() => ({
+        x: Math.max(40, window.innerWidth - 600),
+        y: 88
+    }));
     const [confirmDialog, setConfirmDialog] = useState<{
         title: string;
         message: string;
@@ -413,6 +489,40 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
             return [];
         }
     }, [planJson]);
+
+    const networkStats: NetworkStatsSummary = useMemo(() => {
+        try {
+            const parsed = JSON.parse(networkStatsJson || "{}");
+            return {
+                ExistingLineCount: Number(parsed?.ExistingLineCount ?? 0),
+                ExistingStopCount: Number(parsed?.ExistingStopCount ?? 0),
+                BusDepotCount: Number(parsed?.BusDepotCount ?? 0),
+                BrokenLineCount: Number(parsed?.BrokenLineCount ?? 0),
+                Issues: Number(parsed?.Issues ?? 0),
+            };
+        } catch {
+            return { ExistingLineCount: 0, ExistingStopCount: 0, BusDepotCount: 0, BrokenLineCount: 0, Issues: 0 };
+        }
+    }, [networkStatsJson]);
+
+    const diagnostics = useMemo<NetworkHealthSummary | null>(() => {
+        try {
+            const parsed = JSON.parse(diagnosticsJson || "{}");
+            return parsed && typeof parsed.RoadEdgeCount === "number" ? parsed : null;
+        } catch {
+            return null;
+        }
+    }, [diagnosticsJson]);
+
+    useEffect(() => {
+        const kick = () => window.dispatchEvent(new Event("resize"));
+        const raf = requestAnimationFrame(kick);
+        const timer = setTimeout(kick, 60);
+        return () => {
+            cancelAnimationFrame(raf);
+            clearTimeout(timer);
+        };
+    }, [activeTab, planJson, prefabOptionsJson, busVehicleOptionsJson, diagnosticsJson, diagExpanded]);
 
     // Network stats
     const { enabledRouteCount, enabledStopCount, totalDistanceKm } = useMemo(() => {
@@ -506,6 +616,20 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
     const selectAllPrefabs = () => {
         const allNames = prefabOptions.map(o => o.name);
         trigger("autoBusLines", "setStopPrefab", allNames.join(","));
+    };
+
+    const selectBusStopKind = (wantShelter: boolean) => {
+        const matching = prefabOptions
+            .filter(o => {
+                const info = getBusStopModelInfo(o.name, o.icon);
+                const text = `${info.title} ${info.subtitle} ${o.name}`.toLowerCase();
+                const isShelter = text.includes("shelter") || text.includes("canopy");
+                return wantShelter ? isShelter : !isShelter;
+            })
+            .map(o => o.name);
+        if (matching.length > 0) {
+            trigger("autoBusLines", "setStopPrefab", matching.join(","));
+        }
     };
 
     const busVehicleOptions: BusVehicleOption[] = useMemo(() => {
@@ -653,44 +777,20 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
     const headerContent = (
         <div className={styles.header} onMouseDown={handleHeaderMouseDown}>
             <div className={styles.headerTitleGroup}>
-                <Icon src="Media/Game/Icons/Bus.svg" className={styles.headerIcon} tinted={true} />
+                <Icon src="Media/Game/Icons/Bus.svg" className={styles.headerIcon} />
                 <span className={styles.headerText}>{t("Header.Title", "Auto Bus Lines")}</span>
-                {planSeed > 0 && activeTab === "lines" && (
+                <span className={styles.versionTag}>v{modVersion}</span>
+                {routes.length > 0 && activeTab === "lines" && (
                     <span className={styles.badge}>{t("Header.Variant", "Variant #{0}", planSeed + 1)}</span>
                 )}
             </div>
-            <div className={styles.headerRightGroup}>
-                <div className={styles.tabBar}>
-                    <button
-                        type="button"
-                        className={`${styles.tabBtn} ${activeTab === "lines" ? styles.tabActive : ""}`}
-                        onClick={(e) => { e.stopPropagation(); setActiveTab("lines"); }}
-                    >
-                        {t("Tab.Lines", "Lines")}
-                    </button>
-                    <button
-                        type="button"
-                        className={`${styles.tabBtn} ${activeTab === "stops" ? styles.tabActive : ""}`}
-                        onClick={(e) => { e.stopPropagation(); setActiveTab("stops"); }}
-                    >
-                        {t("Tab.Stops", "Stops")}
-                    </button>
-                    <button
-                        type="button"
-                        className={`${styles.tabBtn} ${activeTab === "settings" ? styles.tabActive : ""}`}
-                        onClick={(e) => { e.stopPropagation(); setActiveTab("settings"); }}
-                    >
-                        {t("Tab.Settings", "Settings")}
-                    </button>
-                </div>
-                <Button
-                    variant="round"
-                    className={styles.closeBtn}
-                    onSelect={onClose}
-                >
-                    <Icon src="Media/Glyphs/Close.svg" className={styles.closeIcon} tinted={true} />
-                </Button>
-            </div>
+            <button
+                type="button"
+                className={styles.closeBtn}
+                onClick={onClose}
+            >
+                ×
+            </button>
         </div>
     );
 
@@ -780,7 +880,7 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
         <div className={styles.settingsHintBanner}>
             <div className={styles.settingsHintLeft}>
                 <div className={styles.settingsHintBadge}>
-                    <Icon src="Media/Game/Icons/Bus.svg" className={styles.settingsHintIcon} tinted={true} />
+                    <Icon src="Media/Game/Icons/Bus.svg" className={styles.settingsHintIcon} />
                 </div>
                 <div className={styles.settingsHintTexts}>
                     <span className={styles.settingsHintTitle}>{t("Fleet.SummaryTitle", "Bus Type & Ticket Price")}</span>
@@ -789,14 +889,14 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                     </span>
                 </div>
             </div>
-            <Button
-                variant="flat"
+            <button
+                type="button"
                 className={styles.settingsHintBtn}
-                onSelect={() => setActiveTab("settings")}
+                onClick={() => setActiveTab("settings")}
             >
                 <Icon src="Media/Glyphs/Gear.svg" className={styles.settingsHintBtnIcon} tinted={true} />
                 <span>{t("Fleet.ConfigureBtn", "Configure")}</span>
-            </Button>
+            </button>
         </div>
     );
 
@@ -841,10 +941,10 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
     );
 
     const renderStopsGenerator = () => (
-        <Scrollable vertical trackVisibility="always" className={styles.settingsScrollable}>
+        <Scrollable vertical trackVisibility="always" key="stops-scroll" className={styles.settingsScrollable}>
             <div className={styles.settingsList}>
                 <div className={styles.infoBanner}>
-                    <Icon src="Media/Game/Icons/BusStop.svg" className={styles.headerIcon} tinted={true} />
+                    <Icon src="Media/Game/Icons/BusStop.svg" className={styles.headerIcon} />
                     <span>
                         {t("Stops.Banner", "Generate roadside bus stops along streets without drawing transit routes or requiring bus depots. Place stops across your district and assign lines manually whenever you are ready.")}
                     </span>
@@ -885,7 +985,10 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
 
                     <div className={styles.settingsRowStacked}>
                         <div className={styles.settingInfo}>
-                            <span className={styles.settingTitle}>{t("Spacing.Title", "Target Stop Spacing")}</span>
+                            <span className={styles.settingTitle}>
+                                {t("Spacing.Title", "Target Stop Spacing")}
+                                <span className={styles.prefabCounterBadge}>{targetSpacing || 200} m</span>
+                            </span>
                             <span className={styles.settingDesc}>
                                 {t("Stops.Spacing.Desc", "Spacing interval between bus stops along road corridors.")}
                             </span>
@@ -921,9 +1024,9 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                             </span>
                         </div>
                         <div className={styles.settingControl}>
-                            <Checkbox
-                                isChecked={excludeDeadEnds}
-                                onValueToggle={(checked) => trigger("autoBusLines", "setExcludeDeadEnds", checked)}
+                            <ToggleSwitch
+                                checked={excludeDeadEnds}
+                                onChange={(checked) => trigger("autoBusLines", "setExcludeDeadEnds", checked)}
                             />
                         </div>
                     </div>
@@ -931,7 +1034,10 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                     {excludeDeadEnds && (
                         <div className={styles.settingsRowStacked}>
                             <div className={styles.settingInfo}>
-                                <span className={styles.settingTitle}>{t("DeadEnd.Threshold", "Long Dead End Threshold")}</span>
+                                <span className={styles.settingTitle}>
+                                    {t("DeadEnd.Threshold", "Long Dead-End Threshold")}
+                                    <span className={styles.prefabCounterBadge}>{deadEndThreshold || 300} m</span>
+                                </span>
                                 <span className={styles.settingDesc}>
                                     {t("DeadEnd.Threshold.Desc", "Allow bus stops on dead-end roads if their length exceeds this distance.")}
                                 </span>
@@ -964,15 +1070,34 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                 {/* Bus Stop Model Picker */}
                 <div className={styles.settingsGroup}>
                     <div className={styles.prefabSectionHeader}>
-                        <div className={styles.settingsGroupTitle}>
-                            {t("Prefab.Models", "Bus Stop Models")}
-                            <span className={styles.prefabCounterBadge}>
-                                {selectedPrefabSet.size === prefabOptions.length
-                                    ? t("Prefab.AllSelectedMix", "All Selected (Random Mix)")
-                                    : t("Prefab.CountActiveMix", "{0} of {1} Active (Random Mix)", selectedPrefabSet.size, prefabOptions.length)}
+                        <div className={styles.settingInfo}>
+                            <div style={{ display: "flex", flexDirection: "row", alignItems: "center", flexWrap: "wrap" }}>
+                                <span className={styles.settingsGroupTitle}>{t("Prefab.Models", "Bus Stop Models")}</span>
+                                <span className={styles.prefabCounterBadge}>
+                                    {selectedPrefabSet.size === prefabOptions.length
+                                        ? t("Prefab.AllSelectedMix", "All Selected (Random Mix)")
+                                        : t("Prefab.CountActiveMix", "{0} of {1} Active (Random Mix)", selectedPrefabSet.size, prefabOptions.length)}
+                                </span>
+                            </div>
+                            <span className={styles.settingDesc}>
+                                {t("Prefab.Desc", "Select which bus stop models to spawn. Multiple selections will be randomly mixed along routes.")}
                             </span>
                         </div>
                         <div className={styles.prefabQuickActions}>
+                            <button
+                                type="button"
+                                className={styles.prefabQuickBtn}
+                                onClick={() => selectBusStopKind(true)}
+                            >
+                                {t("Prefab.SheltersOnly", "Shelters")}
+                            </button>
+                            <button
+                                type="button"
+                                className={styles.prefabQuickBtn}
+                                onClick={() => selectBusStopKind(false)}
+                            >
+                                {t("Prefab.SignsOnly", "Signs")}
+                            </button>
                             <button
                                 type="button"
                                 className={styles.prefabQuickBtn}
@@ -994,7 +1119,7 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                         <div className={styles.actionCard}>
                             <div className={styles.actionCardLeft}>
                                 <div className={`${styles.actionBadge} ${styles.actionBadgeScan}`}>
-                                    <Icon src="Media/Game/Icons/BusStop.svg" className={styles.actionBadgeIcon} tinted={true} />
+                                    <Icon src="Media/Game/Icons/BusStop.svg" className={styles.actionBadgeIcon} />
                                 </div>
                                 <div className={styles.actionCardTexts}>
                                     <span className={styles.actionCardTitle}>{t("Stops.Place.Title", "Place Stops in Area")}</span>
@@ -1003,14 +1128,14 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                                     </span>
                                 </div>
                             </div>
-                            <Button
-                                variant="primary"
+                            <button
+                                type="button"
                                 className={`${styles.maintBtn} ${styles.scanBtn}`}
-                                onSelect={() => trigger("autoBusLines", "placeStopsOnly")}
+                                onClick={() => trigger("autoBusLines", "placeStopsOnly")}
                             >
-                                <Icon src="Media/Game/Icons/BusStop.svg" className={styles.maintBtnIcon} tinted={true} />
+                                <Icon src="Media/Game/Icons/BusStop.svg" className={styles.maintBtnIcon} />
                                 <span>{t("Stops.Place.Button", "Place Stops")}</span>
-                            </Button>
+                            </button>
                         </div>
 
                         <div className={styles.actionCard}>
@@ -1025,10 +1150,10 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                                     </span>
                                 </div>
                             </div>
-                            <Button
-                                variant="flat"
+                            <button
+                                type="button"
                                 className={`${styles.maintBtn} ${styles.deleteBtn}`}
-                                onSelect={() => confirmAndExecute(
+                                onClick={() => confirmAndExecute(
                                     t("Stops.Clear.ConfirmTitle", "Clear Unused Bus Stops"),
                                     t("Stops.Clear.ConfirmMsg", "Remove all roadside bus stops in \"{0}\" that are not currently assigned to any transit line? Stations and depots will be preserved.", selectedDistrictName),
                                     () => trigger("autoBusLines", "clearUnusedStops")
@@ -1036,7 +1161,7 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                             >
                                 <Icon src="Media/Glyphs/Trash.svg" className={styles.maintBtnIcon} tinted={true} />
                                 <span>{t("Stops.Clear.Button", "Clear Unused")}</span>
-                            </Button>
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -1052,7 +1177,7 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
     );
 
     const renderSettings = () => (
-        <Scrollable vertical trackVisibility="always" className={styles.settingsScrollable}>
+        <Scrollable vertical trackVisibility="always" key="settings-scroll" className={styles.settingsScrollable}>
             <div className={styles.settingsList}>
                 {/* Bus Type & Ticket Price */}
                 <div className={styles.settingsGroup}>
@@ -1124,7 +1249,7 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                         <div className={styles.actionCard}>
                             <div className={styles.actionCardLeft}>
                                 <div className={`${styles.actionBadge} ${styles.actionBadgeScan}`}>
-                                    <Icon src="Media/Game/Icons/Bus.svg" className={styles.actionBadgeIcon} tinted={true} />
+                                    <Icon src="Media/Game/Icons/Bus.svg" className={styles.actionBadgeIcon} />
                                 </div>
                                 <div className={styles.actionCardTexts}>
                                     <span className={styles.actionCardTitle}>{t("Fleet.ApplyBus.Title", "Apply Bus Type to Existing Lines")}</span>
@@ -1133,18 +1258,18 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                                     </span>
                                 </div>
                             </div>
-                            <Button
-                                variant="flat"
+                            <button
+                                type="button"
                                 className={`${styles.maintBtn} ${styles.scanBtn}`}
-                                onSelect={() => confirmAndExecute(
+                                onClick={() => confirmAndExecute(
                                     t("Fleet.ApplyBus.ConfirmTitle", "Apply Bus Type to Existing Lines"),
                                     t("Fleet.ApplyBus.ConfirmMsg", "Switch active bus lines in \"{0}\" to \"{1}\"?", selectedDistrictName, busSelectionSummary),
                                     () => trigger("autoBusLines", "applyBusTypeToExisting")
                                 )}
                             >
-                                <Icon src="Media/Game/Icons/Bus.svg" className={styles.maintBtnIcon} tinted={true} />
+                                <Icon src="Media/Game/Icons/Bus.svg" className={styles.maintBtnIcon} />
                                 <span>{t("Fleet.Apply.Button", "Apply")}</span>
-                            </Button>
+                            </button>
                         </div>
 
                         <div className={styles.actionCard}>
@@ -1159,14 +1284,14 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                                     </span>
                                 </div>
                             </div>
-                            <Button
-                                variant="flat"
+                            <button
+                                type="button"
                                 className={`${styles.maintBtn} ${styles.repairBtn}`}
-                                onSelect={() => trigger("autoBusLines", "applyTicketPriceToExisting")}
+                                onClick={() => trigger("autoBusLines", "applyTicketPriceToExisting")}
                             >
                                 <Icon src="Media/Glyphs/Checkmark.svg" className={styles.maintBtnIcon} tinted={true} />
                                 <span>{t("Fleet.Apply.Button", "Apply")}</span>
-                            </Button>
+                            </button>
                         </div>
                     </div>
 
@@ -1222,9 +1347,9 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                             </span>
                         </div>
                         <div className={styles.settingControl}>
-                            <Checkbox
-                                isChecked={connectTransitHubs}
-                                onValueToggle={(checked) => trigger("autoBusLines", "setConnectTransitHubs", checked)}
+                            <ToggleSwitch
+                                checked={connectTransitHubs}
+                                onChange={(checked) => trigger("autoBusLines", "setConnectTransitHubs", checked)}
                             />
                         </div>
                     </div>
@@ -1245,7 +1370,7 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                                 >
                                     −
                                 </button>
-                                <span className={styles.stepperValue}>{minStops}</span>
+                                <div className={styles.stepperValue}>{minStops}</div>
                                 <button
                                     type="button"
                                     className={styles.stepperBtn}
@@ -1273,7 +1398,7 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                                 >
                                     −
                                 </button>
-                                <span className={styles.stepperValue}>{maxStops}</span>
+                                <div className={styles.stepperValue}>{maxStops}</div>
                                 <button
                                     type="button"
                                     className={styles.stepperBtn}
@@ -1287,7 +1412,10 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
 
                     <div className={styles.settingsRowStacked}>
                         <div className={styles.settingInfo}>
-                            <span className={styles.settingTitle}>{t("Settings.MaxLength", "Maximum Route Length")}</span>
+                            <span className={styles.settingTitle}>
+                                {t("Settings.MaxLength", "Maximum Route Length")}
+                                <span className={styles.prefabCounterBadge}>{((maxRouteLength || 15000) / 1000).toFixed(1)} km</span>
+                            </span>
                             <span className={styles.settingDesc}>
                                 {t("Settings.MaxLength.Desc", "Maximum loop distance. Loops exceeding this length are split into smaller routes.")}
                             </span>
@@ -1345,7 +1473,10 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
 
                     <div className={styles.settingsRowStacked}>
                         <div className={styles.settingInfo}>
-                            <span className={styles.settingTitle}>{t("Spacing.Title", "Target Stop Spacing")}</span>
+                            <span className={styles.settingTitle}>
+                                {t("Spacing.Title", "Target Stop Spacing")}
+                                <span className={styles.prefabCounterBadge}>{targetSpacing || 200} m</span>
+                            </span>
                             <span className={styles.settingDesc}>
                                 {t("Settings.Spacing.Desc", "Distance between bus stops along roads and corridors.")}
                             </span>
@@ -1381,9 +1512,9 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                             </span>
                         </div>
                         <div className={styles.settingControl}>
-                            <Checkbox
-                                isChecked={excludeDeadEnds}
-                                onValueToggle={(checked) => trigger("autoBusLines", "setExcludeDeadEnds", checked)}
+                            <ToggleSwitch
+                                checked={excludeDeadEnds}
+                                onChange={(checked) => trigger("autoBusLines", "setExcludeDeadEnds", checked)}
                             />
                         </div>
                     </div>
@@ -1391,7 +1522,10 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                     {excludeDeadEnds && (
                         <div className={styles.settingsRowStacked}>
                             <div className={styles.settingInfo}>
-                                <span className={styles.settingTitle}>{t("DeadEnd.Threshold", "Long Dead End Threshold")}</span>
+                                <span className={styles.settingTitle}>
+                                    {t("DeadEnd.Threshold", "Long Dead-End Threshold")}
+                                    <span className={styles.prefabCounterBadge}>{deadEndThreshold || 300} m</span>
+                                </span>
                                 <span className={styles.settingDesc}>
                                     {t("DeadEnd.Threshold.Desc", "Allow bus stops on dead-end roads if their length exceeds this distance.")}
                                 </span>
@@ -1439,6 +1573,20 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                                 <button
                                     type="button"
                                     className={styles.prefabQuickBtn}
+                                    onClick={() => selectBusStopKind(true)}
+                                >
+                                    {t("Prefab.SheltersOnly", "Shelters")}
+                                </button>
+                                <button
+                                    type="button"
+                                    className={styles.prefabQuickBtn}
+                                    onClick={() => selectBusStopKind(false)}
+                                >
+                                    {t("Prefab.SignsOnly", "Signs")}
+                                </button>
+                                <button
+                                    type="button"
+                                    className={styles.prefabQuickBtn}
                                     onClick={selectAllPrefabs}
                                     disabled={selectedPrefabSet.size === prefabOptions.length}
                                 >
@@ -1447,6 +1595,25 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                             </div>
                         </div>
                         {renderPrefabGrid()}
+                    </div>
+                </div>
+
+                {/* Diagnostics & Automation */}
+                <div className={styles.settingsGroup}>
+                    <div className={styles.settingsGroupTitle}>{t("Settings.Automation", "Diagnostics & Automation")}</div>
+                    <div className={styles.settingsRow}>
+                        <div className={styles.settingInfo}>
+                            <span className={styles.settingTitle}>{t("Settings.HighlightDiag", "Highlight Road Diagnostics in 3D")}</span>
+                            <span className={styles.settingDesc}>
+                                {t("Settings.HighlightDiag.Desc", "Draw warning rings on disconnected road areas, one-way dead ends, and broken bus lines.")}
+                            </span>
+                        </div>
+                        <div className={styles.settingControl}>
+                            <ToggleSwitch
+                                checked={highlightDiag}
+                                onChange={(checked) => trigger("autoBusLines", "setHighlightDiagnostics", checked)}
+                            />
+                        </div>
                     </div>
                 </div>
 
@@ -1465,10 +1632,10 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                                     <span className={styles.actionCardDesc}>{t("Settings.Repair.Desc", "Fix pathfinding failures and nudge conflicted stops.")}</span>
                                 </div>
                             </div>
-                            <Button
-                                variant="flat"
+                            <button
+                                type="button"
                                 className={`${styles.maintBtn} ${styles.repairBtn}`}
-                                onSelect={() => confirmAndExecute(
+                                onClick={() => confirmAndExecute(
                                     t("Settings.Repair.Title", "Repair Broken Bus Lines"),
                                     t("Settings.Repair.ConfirmMsg", "This will scan all bus routes, adjust problematic roadside stop positions that failed pathfinding, and re-calculate route paths. Continue?"),
                                     () => trigger("autoBusLines", "repairRoutes")
@@ -1476,7 +1643,31 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                             >
                                 <Icon src="Media/Glyphs/Gear.svg" className={styles.maintBtnIcon} tinted={true} />
                                 <span>{t("Settings.Repair.Button", "Repair")}</span>
-                            </Button>
+                            </button>
+                        </div>
+
+                        <div className={styles.actionCard}>
+                            <div className={styles.actionCardLeft}>
+                                <div className={`${styles.actionBadge} ${styles.actionBadgeNeutral}`}>
+                                    <Icon src="Media/Glyphs/Gear.svg" className={styles.actionBadgeIcon} tinted={true} />
+                                </div>
+                                <div className={styles.actionCardTexts}>
+                                    <span className={styles.actionCardTitle}>{t("Settings.ResetBtn", "Restore Defaults")}</span>
+                                    <span className={styles.actionCardDesc}>{t("Settings.ResetConfirmMsg", "Reset all Auto Bus Lines spacing, sizing, vehicle, and dead-end preferences back to default values?")}</span>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                className={`${styles.maintBtn} ${styles.secondaryMaintBtn}`}
+                                onClick={() => confirmAndExecute(
+                                    t("Settings.ResetConfirmTitle", "Restore Default Settings"),
+                                    t("Settings.ResetConfirmMsg", "Reset all Auto Bus Lines spacing, sizing, vehicle, and dead-end preferences back to default values?"),
+                                    () => trigger("autoBusLines", "resetSettings")
+                                )}
+                            >
+                                <Icon src="Media/Glyphs/Gear.svg" className={styles.maintBtnIcon} tinted={true} />
+                                <span>{t("Settings.ResetBtn", "Restore Defaults")}</span>
+                            </button>
                         </div>
 
                         <div className={styles.actionCard}>
@@ -1489,10 +1680,10 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                                     <span className={styles.actionCardDesc}>{t("Settings.DeleteAll.Desc", "Wipe all bus lines and roadside stops city-wide, including manual lines. (Stations & depots preserved).")}</span>
                                 </div>
                             </div>
-                            <Button
-                                variant="flat"
+                            <button
+                                type="button"
                                 className={`${styles.maintBtn} ${styles.deleteBtn}`}
-                                onSelect={() => confirmAndExecute(
+                                onClick={() => confirmAndExecute(
                                     t("Settings.DeleteAll.Title", "Delete All Lines & Stops"),
                                     t("Settings.DeleteAll.ConfirmMsg", "Warning: This action deletes ALL bus transit lines and roadside bus stops in your city, including lines and stops you created manually. Stations and depots will be preserved. This action cannot be undone."),
                                     () => trigger("autoBusLines", "deleteAll")
@@ -1500,171 +1691,158 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                             >
                                 <Icon src="Media/Glyphs/Trash.svg" className={styles.maintBtnIcon} tinted={true} />
                                 <span>{t("Settings.DeleteAll.Button", "Delete All")}</span>
-                            </Button>
+                            </button>
                         </div>
                     </div>
+
+                    {customizationStatus && (
+                        <div className={styles.successBanner}>
+                            <Icon src="Media/Glyphs/Checkmark.svg" className={styles.maintBtnIcon} tinted={true} />
+                            <span>{customizationStatus}</span>
+                        </div>
+                    )}
                 </div>
 
-                <div style={{ textAlign: "center", padding: "10rem 0 4rem 0", color: "#718096", fontSize: "11rem", fontWeight: 500 }}>
+                <div style={{ textAlign: "center", padding: "6rem 0 2rem 0", color: "#64748b", fontSize: "10.5rem" }}>
                     {t("Settings.Footer", "Auto Bus Lines v{0} · Cities: Skylines II", modVersion)}
                 </div>
             </div>
         </Scrollable>
     );
 
+    const renderNetworkHealthCard = () => {
+        if (!diagnostics) return null;
+        const issueCount = diagnostics.Issues ?? networkStats.Issues;
+        const hasProblems =
+            diagnostics.DisconnectedIslandCount > 0 ||
+            diagnostics.OneWayTrapCount > 0 ||
+            diagnostics.BrokenLineCount > 0 ||
+            diagnostics.BusDepotCount === 0 ||
+            !diagnostics.CanPlan;
+
+        const depotWord = diagnostics.BusDepotCount === 1
+            ? t("Diagnostics.DepotSingular", "depot")
+            : t("Diagnostics.DepotPlural", "depots");
+
+        const networkStatusLabel = diagnostics.RoadEdgeCount === 0
+            ? t("Diagnostics.NoRoads", "No paved roads")
+            : (diagnostics.IslandCount <= 1 && diagnostics.DisconnectedIslandCount === 0)
+            ? t("Diagnostics.Connected", "Connected")
+            : t("Diagnostics.SeparateNetworks", "{0} separate networks", diagnostics.IslandCount);
+
+        return (
+            <div className={styles.healthCard}>
+                <div className={styles.healthHeader} onClick={() => setDiagExpanded(!diagExpanded)}>
+                    <span className={styles.healthMeta}>
+                        {t("Diagnostics.HeaderStatus", "Road Network Health ({0} · {1} {2})", networkStatusLabel, diagnostics.BusDepotCount, depotWord)}
+                    </span>
+                    <div className={styles.diagPillRow}>
+                        {!hasProblems && (
+                            <span className={styles.diagPillGood}>OK</span>
+                        )}
+                        {diagnostics.BusDepotCount === 0 && (
+                            <span className={styles.diagPillErr}>{t("Diagnostics.NoDepotBadge", "No Bus Depot")}</span>
+                        )}
+                        {diagnostics.DisconnectedIslandCount > 0 && (
+                            <span className={styles.diagPillErr}>{diagnostics.DisconnectedIslandCount} {t("Diagnostics.IslandBadge", "Disconnected Area")}</span>
+                        )}
+                        {diagnostics.OneWayTrapCount > 0 && (
+                            <span className={styles.diagPillWarn}>{diagnostics.OneWayTrapCount} {t("Diagnostics.OneWayBadge", "One-Way Trap")}</span>
+                        )}
+                        {diagnostics.BrokenLineCount > 0 && (
+                            <span className={styles.diagPillWarn}>{diagnostics.BrokenLineCount} {t("Diagnostics.BrokenLineBadge", "Broken Line")}</span>
+                        )}
+                    </div>
+                </div>
+
+                {diagExpanded && diagnostics.Diagnostics && diagnostics.Diagnostics.length > 0 && (
+                    <div className={styles.diagList}>
+                        {diagnostics.Diagnostics.map((item, idx) => (
+                            <Tooltip key={`${item.Kind}_${idx}`} tooltip={t("Diagnostics.Focus", "Focus camera on issue")}>
+                                <div
+                                    className={styles.diagItem}
+                                    onMouseEnter={() => trigger("autoBusLines", "hoverDiagnostic", idx)}
+                                    onMouseLeave={() => trigger("autoBusLines", "hoverDiagnostic", -1)}
+                                    onClick={() => trigger("autoBusLines", "focusPoint", item.X, item.Y, item.Z)}
+                                >
+                                    <div>
+                                        <div className={styles.diagItemTitle}>{item.Title}</div>
+                                        <div className={styles.diagItemDetail}>{item.Detail}</div>
+                                    </div>
+                                    <span className={item.Kind === "DisconnectedIsland" ? styles.diagPillErr : styles.diagPillWarn}>
+                                        {item.Kind === "DisconnectedIsland"
+                                            ? t("Diagnostics.IslandBadge", "Disconnected Area")
+                                            : item.Kind === "BrokenLine"
+                                            ? t("Diagnostics.BrokenLineBadge", "Broken Line")
+                                            : t("Diagnostics.OneWayBadge", "One-Way Trap")}
+                                    </span>
+                                </div>
+                            </Tooltip>
+                        ))}
+                    </div>
+                )}
+
+                {diagExpanded && !hasProblems && issueCount === 0 && (!diagnostics.Diagnostics || diagnostics.Diagnostics.length === 0) && (
+                    <div className={styles.diagHint}>
+                        {t("Diagnostics.NoIssues", "All municipal paved roads connect to an operational Bus Depot with valid return paths.")}
+                    </div>
+                )}
+
+                {diagExpanded && diagnostics.PrimaryWarning && (!diagnostics.Diagnostics || diagnostics.Diagnostics.length === 0) && (
+                    <div className={styles.diagHint}>
+                        {diagnostics.PrimaryWarning}
+                    </div>
+                )}
+            </div>
+        );
+    };
+
     const renderEmptyPlanState = () => (
-        <div className={styles.emptyState}>
-            <div className={styles.emptyTitle}>
-                {planStatus === "planning"
-                    ? t("Plan.Analyzing.Title", "Analyzing City & Planning Routes...")
-                    : planStatus === "building"
-                    ? t("Plan.Building.Title", "Building Transit Network...")
-                    : t("Plan.None.Title", "No Active Transit Plan")}
+        <div key="empty-scroll" className={styles.emptyState}>
+            {/* City Bus Network Summary Strip (matches AutoTramLines 4-box layout) */}
+            <div className={styles.statsRow}>
+                <div className={styles.statItem}>
+                    <span className={`${styles.statValue} ${styles.statInfo}`}>
+                        {networkStats.ExistingLineCount}
+                    </span>
+                    <span className={styles.statLabel}>{t("Stats.ExistingLines", "Active Lines")}</span>
+                </div>
+                <div className={styles.statItem}>
+                    <span className={styles.statValue}>{networkStats.ExistingStopCount}</span>
+                    <span className={styles.statLabel}>{t("Stats.ExistingStops", "Bus Stops")}</span>
+                </div>
+                <div className={styles.statItem}>
+                    <span className={`${styles.statValue} ${networkStats.BusDepotCount > 0 ? styles.statGood : styles.statWarn}`}>
+                        {networkStats.BusDepotCount}
+                    </span>
+                    <span className={styles.statLabel}>{t("Stats.Depots", "Depots")}</span>
+                </div>
+                <div className={styles.statItem}>
+                    <span className={`${styles.statValue} ${networkStats.Issues === 0 ? styles.statGood : styles.statWarn}`}>
+                        {networkStats.Issues}
+                    </span>
+                    <span className={styles.statLabel}>{t("Stats.Issues", "Issues")}</span>
+                </div>
             </div>
-            <div className={styles.emptyDesc}>
-                {planStatus === "planning"
-                    ? t("Plan.Analyzing.Desc", "Examining road network corridors, curbside bus stop candidates, and depot loop connections.")
-                    : planStatus === "building"
-                    ? (statusMessage || t("Plan.Building.Desc", "Staging bus stops and bus lines across frames..."))
-                    : t("Plan.None.Desc", "Select a district scope and click below to scan roads and preview proposed bus lines before building.")}
-            </div>
+
             {planStatus !== "planning" && planStatus !== "building" && (
                 <>
-                    <div style={{ width: "100%", maxWidth: "420rem", marginBottom: "8rem" }}>
+                    <div className={styles.section}>
                         {renderDistrictSelector(t("District.Hint.Plan", "Choose a specific district to plan lines for, or plan city-wide"))}
+                        <div className={styles.actionToolbar}>
+                            <button
+                                type="button"
+                                className={`${styles.calculateBtn} ${styles.actionBtn}`}
+                                onClick={handleGenerateInitial}
+                            >
+                                {t("Plan.Calculate", "Calculate Transit Plan")}
+                            </button>
+                        </div>
                     </div>
 
                     {renderFleetSummaryBanner()}
-
-                    <div className={styles.settingsHintBanner}>
-                        <div className={styles.settingsHintLeft}>
-                            <div className={styles.settingsHintBadge}>
-                                <Icon src="Media/Game/Icons/BusStop.svg" className={styles.settingsHintIcon} tinted={true} />
-                            </div>
-                            <div className={styles.settingsHintTexts}>
-                                <span className={styles.settingsHintTitle}>{t("Plan.StopsOnly.Title", "Need Bus Stops Only?")}</span>
-                                <span className={styles.settingsHintDesc}>
-                                    {t("Plan.StopsOnly.Desc", "Switch to the Stops tab to generate standalone bus stops without automated routes.")}
-                                </span>
-                            </div>
-                        </div>
-                        <Button
-                            variant="flat"
-                            className={styles.settingsHintBtn}
-                            onSelect={() => setActiveTab("stops")}
-                        >
-                            <Icon src="Media/Game/Icons/BusStop.svg" className={styles.settingsHintBtnIcon} tinted={true} />
-                            <span>{t("Plan.StopsOnly.Button", "Stops Tab")}</span>
-                        </Button>
-                    </div>
-
-                    <Button
-                        variant="primary"
-                        className={styles.calculateBtn}
-                        onSelect={handleGenerateInitial}
-                    >
-                        {t("Plan.Calculate", "Calculate Transit Plan")}
-                    </Button>
                 </>
             )}
-            {(planStatus === "planning" || planStatus === "building") ? (
-                <div style={{ width: "100%", maxWidth: "420rem", marginTop: "10rem" }}>
-                    <div className={styles.progressBanner}>
-                        <div className={styles.progressHeader}>
-                            <span className={styles.progressStatusText}>
-                                {statusMessage || (planStatus === "planning"
-                                    ? t("Progress.Planning", "Analyzing road network and calculating transit corridors...")
-                                    : t("Progress.Building", "Building transit network..."))}
-                            </span>
-                            <span className={styles.progressPercent}>{Math.round(buildProgress * 100)}%</span>
-                        </div>
-                        <div className={styles.progressBar}>
-                            <div
-                                className={styles.progressBarFill}
-                                style={{ width: `${Math.max(4, Math.min(100, Math.round(buildProgress * 100)))}%` }}
-                            />
-                        </div>
-                    </div>
-                </div>
-            ) : statusMessage ? (
-                <div className={styles.statusBanner}>{statusMessage}</div>
-            ) : null}
-        </div>
-    );
-
-    const renderRoutesList = () => (
-        <>
-            <div style={{ marginBottom: "8rem" }}>
-                {renderDistrictSelector(t("District.Hint.Current", "Currently scoped district for planned lines"))}
-            </div>
-
-            {renderFleetSummaryBanner()}
-
-            {/* Stats Summary */}
-            <div className={styles.statsRow}>
-                <div className={styles.statItem}>
-                    <span className={styles.statLabel}>{t("Stats.SelectedLines", "Selected Lines")}</span>
-                    <span className={styles.statValue}>
-                        {enabledRouteCount} / {routes.length}
-                    </span>
-                </div>
-                <div className={styles.statItem}>
-                    <span className={styles.statLabel}>{t("Stats.ActiveStops", "Active Stops")}</span>
-                    <span className={styles.statValue}>{enabledStopCount}</span>
-                </div>
-                <div className={styles.statItem}>
-                    <span className={styles.statLabel}>{t("Stats.Coverage", "Coverage")}</span>
-                    <span className={styles.statValue}>{t("Stats.DistanceKm", "{0} km", totalDistanceKm)}</span>
-                </div>
-            </div>
-
-            {/* Actions Toolbar */}
-            <div className={styles.actionToolbar}>
-                <Tooltip tooltip={t("Action.NewPlan.Tooltip", "Calculate an alternative layout with different corridor pairings")}>
-                    <Button
-                        variant="flat"
-                        className={styles.actionBtn}
-                        onSelect={handleNewPlan}
-                        disabled={planStatus === "planning" || planStatus === "building"}
-                    >
-                        {t("Action.NewPlan", "New Plan")}
-                    </Button>
-                </Tooltip>
-
-                <Tooltip tooltip={t("Action.Settings.Tooltip", "Open Settings to adjust stop models, spacing, and constraints")}>
-                    <Button
-                        variant="flat"
-                        className={styles.actionBtn}
-                        onSelect={() => setActiveTab("settings")}
-                        disabled={planStatus === "planning" || planStatus === "building"}
-                    >
-                        <Icon src="Media/Glyphs/Gear.svg" className={styles.actionBtnIcon} tinted={true} />
-                        <span>{t("Tab.Settings", "Settings")}</span>
-                    </Button>
-                </Tooltip>
-
-                <Tooltip tooltip={t("Action.Discard.Tooltip", "Discard current plan without placing any entities")}>
-                    <Button
-                        variant="flat"
-                        className={styles.actionBtn}
-                        onSelect={handleDiscard}
-                        disabled={planStatus === "planning" || planStatus === "building"}
-                    >
-                        {t("Action.Discard", "Discard")}
-                    </Button>
-                </Tooltip>
-
-                <Tooltip tooltip={t("Action.Build.Tooltip", "Construct only the enabled routes and checked stops")}>
-                    <Button
-                        variant="primary"
-                        className={styles.buildBtn}
-                        onSelect={handleBuildSelected}
-                        disabled={enabledRouteCount === 0 || planStatus === "planning" || planStatus === "building"}
-                    >
-                        {planStatus === "building" ? t("Action.Building", "Building...") : planStatus === "planning" ? t("Action.Planning", "Planning...") : t("Action.BuildSelected", "Build Selected ({0})", enabledRouteCount)}
-                    </Button>
-                </Tooltip>
-            </div>
 
             {(planStatus === "planning" || planStatus === "building") ? (
                 <div className={styles.progressBanner}>
@@ -1684,12 +1862,153 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                     </div>
                 </div>
             ) : statusMessage ? (
-                <div className={styles.statusBanner}>{statusMessage}</div>
+                <div className={`${styles.statusBanner} ${diagnostics && !diagnostics.CanPlan ? styles.warnBanner : ""}`}>{statusMessage}</div>
+            ) : diagnostics && diagnostics.PrimaryWarning ? (
+                <div className={`${styles.statusBanner} ${styles.warnBanner}`}>{diagnostics.PrimaryWarning}</div>
+            ) : null}
+
+            <Scrollable vertical trackVisibility="always" key="empty-body-scroll" className={styles.scrollable}>
+                <div className={styles.settingsList}>
+                    {renderNetworkHealthCard()}
+
+                    <div className={styles.section}>
+                        <div className={styles.settingsGroupTitle}>
+                            {planStatus === "planning"
+                                ? t("Plan.Analyzing.Title", "Analyzing City & Planning Routes...")
+                                : planStatus === "building"
+                                ? t("Plan.Building.Title", "Building Transit Network...")
+                                : t("Plan.None.Title", "No Active Transit Plan")}
+                        </div>
+                        <div className={styles.emptyDesc}>
+                            {planStatus === "planning"
+                                ? t("Plan.Analyzing.Desc", "Examining road network corridors, curbside bus stop candidates, and depot loop connections.")
+                                : planStatus === "building"
+                                ? (statusMessage || t("Plan.Building.Desc", "Staging bus stops and bus lines across frames..."))
+                                : t("Plan.None.Desc", "Select a district scope and click below to scan roads and preview proposed bus lines before building.")}
+                        </div>
+                    </div>
+
+                    {planStatus !== "planning" && planStatus !== "building" && (
+                        <div className={styles.settingsHintBanner}>
+                            <div className={styles.settingsHintLeft}>
+                                <div className={styles.settingsHintBadge}>
+                                    <Icon src="Media/Game/Icons/BusStop.svg" className={styles.settingsHintIcon} />
+                                </div>
+                                <div className={styles.settingsHintTexts}>
+                                    <span className={styles.settingsHintTitle}>{t("Plan.StopsOnly.Title", "Need Bus Stops Only?")}</span>
+                                    <span className={styles.settingsHintDesc}>
+                                        {t("Plan.StopsOnly.Desc", "Switch to the Stops tab to generate standalone bus stops without automated routes.")}
+                                    </span>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                className={styles.settingsHintBtn}
+                                onClick={() => setActiveTab("stops")}
+                            >
+                                <Icon src="Media/Game/Icons/BusStop.svg" className={styles.settingsHintBtnIcon} />
+                                <span>{t("Plan.StopsOnly.Button", "Stops Tab")}</span>
+                            </button>
+                        </div>
+                    )}
+                </div>
+            </Scrollable>
+        </div>
+    );
+
+    const renderRoutesList = () => (
+        <>
+            {/* Stats Summary */}
+            <div className={styles.statsRow}>
+                <div className={styles.statItem}>
+                    <span className={`${styles.statValue} ${styles.statInfo}`}>
+                        {enabledRouteCount} / {routes.length}
+                    </span>
+                    <span className={styles.statLabel}>{t("Stats.SelectedLines", "Selected Lines")}</span>
+                </div>
+                <div className={styles.statItem}>
+                    <span className={`${styles.statValue} ${styles.statGood}`}>{enabledStopCount}</span>
+                    <span className={styles.statLabel}>{t("Stats.ActiveStops", "Active Stops")}</span>
+                </div>
+                <div className={styles.statItem}>
+                    <span className={styles.statValue}>{t("Stats.DistanceKm", "{0} km", totalDistanceKm)}</span>
+                    <span className={styles.statLabel}>{t("Stats.Coverage", "Coverage")}</span>
+                </div>
+                <div className={styles.statItem}>
+                    <span className={`${styles.statValue} ${networkStats.Issues === 0 ? styles.statGood : styles.statWarn}`}>
+                        {networkStats.Issues}
+                    </span>
+                    <span className={styles.statLabel}>{t("Stats.Issues", "Issues")}</span>
+                </div>
+            </div>
+
+            <div className={styles.section}>
+                {renderDistrictSelector(t("District.Hint.Current", "Currently scoped district for planned lines"))}
+
+                {/* Actions Toolbar */}
+                <div className={styles.actionToolbar}>
+                    <Tooltip tooltip={t("Action.NewPlan.Tooltip", "Calculate an alternative layout with different corridor pairings")}>
+                        <button
+                            type="button"
+                            className={styles.actionBtn}
+                            onClick={handleNewPlan}
+                            disabled={planStatus === "planning" || planStatus === "building"}
+                        >
+                            {t("Action.NewPlan", "New Plan")}
+                        </button>
+                    </Tooltip>
+
+                    <Tooltip tooltip={t("Action.Discard.Tooltip", "Discard current plan without placing any entities")}>
+                        <button
+                            type="button"
+                            className={styles.actionBtn}
+                            onClick={handleDiscard}
+                            disabled={planStatus === "planning" || planStatus === "building"}
+                        >
+                            {t("Action.Discard", "Discard")}
+                        </button>
+                    </Tooltip>
+
+                    <Tooltip tooltip={t("Action.Build.Tooltip", "Construct only the enabled routes and checked stops")}>
+                        <button
+                            type="button"
+                            className={styles.buildBtn}
+                            onClick={handleBuildSelected}
+                            disabled={enabledRouteCount === 0 || planStatus === "planning" || planStatus === "building"}
+                        >
+                            {planStatus === "building" ? t("Action.Building", "Building...") : planStatus === "planning" ? t("Action.Planning", "Planning...") : t("Action.BuildSelected", "Build Selected ({0})", enabledRouteCount)}
+                        </button>
+                    </Tooltip>
+                </div>
+            </div>
+
+            {renderFleetSummaryBanner()}
+
+            {(planStatus === "planning" || planStatus === "building") ? (
+                <div className={styles.progressBanner}>
+                    <div className={styles.progressHeader}>
+                        <span className={styles.progressStatusText}>
+                            {statusMessage || (planStatus === "planning"
+                                ? t("Progress.Planning", "Analyzing road network and calculating transit corridors...")
+                                : t("Progress.Building", "Building transit network..."))}
+                        </span>
+                        <span className={styles.progressPercent}>{Math.round(buildProgress * 100)}%</span>
+                    </div>
+                    <div className={styles.progressBar}>
+                        <div
+                            className={styles.progressBarFill}
+                            style={{ width: `${Math.max(4, Math.min(100, Math.round(buildProgress * 100)))}%` }}
+                        />
+                    </div>
+                </div>
+            ) : statusMessage ? (
+                <div className={`${styles.statusBanner} ${diagnostics && !diagnostics.CanPlan ? styles.warnBanner : ""}`}>{statusMessage}</div>
             ) : null}
 
             {/* Scrollable Routes List */}
-            <Scrollable vertical trackVisibility="always" className={styles.scrollable}>
+            <Scrollable vertical trackVisibility="always" key="lines-scroll" className={styles.scrollable}>
                 <div className={styles.routeList}>
+                    {renderNetworkHealthCard()}
                     {routes.map(route => {
                         const isExpanded = !!expandedRoutes[route.id];
                         const routeStops = Array.isArray(route.stops) ? route.stops : [];
@@ -1784,11 +2103,34 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
 
     return (
         <>
-            <Panel
+            <div
                 className={styles.panel}
                 style={{ left: `${position.x}px`, top: `${position.y}px` }}
-                header={headerContent}
             >
+                {headerContent}
+                <div className={styles.tabBar}>
+                    <button
+                        type="button"
+                        className={`${styles.tabBtn} ${activeTab === "lines" ? styles.tabActive : ""}`}
+                        onClick={() => setActiveTab("lines")}
+                    >
+                        {t("Tab.Lines", "Lines")}
+                    </button>
+                    <button
+                        type="button"
+                        className={`${styles.tabBtn} ${activeTab === "stops" ? styles.tabActive : ""}`}
+                        onClick={() => setActiveTab("stops")}
+                    >
+                        {t("Tab.Stops", "Stops")}
+                    </button>
+                    <button
+                        type="button"
+                        className={`${styles.tabBtn} ${activeTab === "settings" ? styles.tabActive : ""}`}
+                        onClick={() => setActiveTab("settings")}
+                    >
+                        {t("Tab.Settings", "Settings")}
+                    </button>
+                </div>
                 <div className={styles.container}>
                     <ErrorBoundary errorTitle={t("Error.Title", "UI Render Error")} retryLabel={t("Error.Retry", "Retry")}>
                         {activeTab === "settings" ? (
@@ -1802,7 +2144,7 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                         )}
                     </ErrorBoundary>
                 </div>
-            </Panel>
+            </div>
 
         {confirmDialog && (
             <Portal>

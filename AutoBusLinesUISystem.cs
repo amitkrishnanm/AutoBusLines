@@ -52,8 +52,12 @@ namespace AutoBusLines
         private ValueBinding<int> m_TicketPriceGameDefault;
         private ValueBinding<string> m_CustomizationStatus;
         private ValueBinding<string> m_ModVersion;
+        private ValueBinding<string> m_NetworkStatsJson;
+        private ValueBinding<string> m_DiagnosticsJson;
+        private ValueBinding<bool> m_HighlightDiagnostics;
 
         public static AutoBusLinesUISystem Instance { get; private set; }
+        public bool IsPanelVisible => m_PanelVisible != null && m_PanelVisible.value;
 
         protected override void OnCreate()
         {
@@ -89,6 +93,9 @@ namespace AutoBusLines
             AddBinding(m_TicketPriceGameDefault = new ValueBinding<int>(kGroup, "ticketPriceGameDefault", Setting.TicketPriceGameDefault));
             AddBinding(m_CustomizationStatus = new ValueBinding<string>(kGroup, "customizationStatus", ""));
             AddBinding(m_ModVersion = new ValueBinding<string>(kGroup, "modVersion", s?.ModVersion ?? "2.1.4"));
+            AddBinding(m_NetworkStatsJson = new ValueBinding<string>(kGroup, "networkStatsJson", "{}"));
+            AddBinding(m_DiagnosticsJson = new ValueBinding<string>(kGroup, "diagnosticsJson", "{}"));
+            AddBinding(m_HighlightDiagnostics = new ValueBinding<bool>(kGroup, "highlightDiagnostics", s?.HighlightDiagnostics ?? true));
 
             AddBinding(new TriggerBinding(kGroup, "togglePanel", OnTogglePanel));
             AddBinding(new TriggerBinding(kGroup, "openPanel", OnOpenPanel));
@@ -100,14 +107,18 @@ namespace AutoBusLines
             AddBinding(new TriggerBinding<int, bool>(kGroup, "toggleRoute", OnToggleRoute));
             AddBinding(new TriggerBinding<int, int, bool>(kGroup, "toggleStop", OnToggleStop));
             AddBinding(new TriggerBinding<float, float, float>(kGroup, "focusStop", OnFocusStop));
+            AddBinding(new TriggerBinding<float, float, float>(kGroup, "focusPoint", OnFocusStop));
             AddBinding(new TriggerBinding<string>(kGroup, "setColorMode", OnSetColorMode));
             AddBinding(new TriggerBinding<int>(kGroup, "hoverRoute", OnHoverRoute));
             AddBinding(new TriggerBinding<int, int>(kGroup, "hoverStop", OnHoverStop));
+            AddBinding(new TriggerBinding<int>(kGroup, "hoverDiagnostic", idx => HoveredDiagnosticIndex = idx));
+            AddBinding(new TriggerBinding(kGroup, "refreshDiagnostics", UpdateNetworkStats));
 
             // Settings trigger bindings
             AddBinding(new TriggerBinding<bool>(kGroup, "setEnablePlanMode", OnSetEnablePlanMode));
             AddBinding(new TriggerBinding<bool>(kGroup, "setConnectTransitHubs", OnSetConnectTransitHubs));
             AddBinding(new TriggerBinding<bool>(kGroup, "setExcludeDeadEnds", OnSetExcludeDeadEnds));
+            AddBinding(new TriggerBinding<bool>(kGroup, "setHighlightDiagnostics", OnSetHighlightDiagnostics));
             AddBinding(new TriggerBinding<int>(kGroup, "setDeadEndThreshold", OnSetDeadEndThreshold));
             AddBinding(new TriggerBinding<int>(kGroup, "setMinStops", OnSetMinStops));
             AddBinding(new TriggerBinding<int>(kGroup, "setMaxStops", OnSetMaxStops));
@@ -122,6 +133,7 @@ namespace AutoBusLines
             AddBinding(new TriggerBinding(kGroup, "applyBothToExisting", OnApplyBothToExisting));
             AddBinding(new TriggerBinding(kGroup, "triggerScan", OnTriggerScan));
             AddBinding(new TriggerBinding(kGroup, "repairRoutes", OnRepairRoutes));
+            AddBinding(new TriggerBinding(kGroup, "resetSettings", OnResetSettings));
             AddBinding(new TriggerBinding(kGroup, "deleteAll", OnDeleteAll));
 
             // District & Stops-only bindings and triggers
@@ -168,6 +180,8 @@ namespace AutoBusLines
             m_SelectedDistrict.Update(0);
             HoveredRouteId = 0;
             HoveredStopIndex = -1;
+            HoveredDiagnosticIndex = -1;
+            m_DiagnosticsJson?.Update("{}");
             PlanRouteOverlaySystem.ClearCache();
 
             var generator = World.GetExistingSystemManaged<BusLineGenerator>();
@@ -179,6 +193,7 @@ namespace AutoBusLines
             UpdateStopPrefabOptions();
             UpdateBusVehicleOptions();
             UpdateDistrictsList();
+            UpdateNetworkStats();
         }
 
         public void SyncStopPrefabSelection(string prefabName)
@@ -188,6 +203,7 @@ namespace AutoBusLines
 
         public static int HoveredRouteId { get; set; } = 0;
         public static int HoveredStopIndex { get; set; } = -1;
+        public static int HoveredDiagnosticIndex { get; set; } = -1;
 
         public void OpenPanel()
         {
@@ -197,6 +213,7 @@ namespace AutoBusLines
             UpdateStopPrefabOptions();
             UpdateBusVehicleOptions();
             UpdateDistrictsList();
+            UpdateNetworkStats();
             m_PanelVisible.Update(true);
         }
 
@@ -205,6 +222,7 @@ namespace AutoBusLines
             m_PanelVisible.Update(false);
             HoveredRouteId = 0;
             HoveredStopIndex = -1;
+            HoveredDiagnosticIndex = -1;
         }
 
         public void SetPlanStatus(string status, string message = null)
@@ -226,6 +244,10 @@ namespace AutoBusLines
             if (message != null)
             {
                 m_StatusMessage?.Update(message);
+            }
+            if (status == "idle" || status == "ready")
+            {
+                UpdateNetworkStats();
             }
         }
 
@@ -273,11 +295,13 @@ namespace AutoBusLines
                 generator?.UpdateDiscoveredPrefabs();
                 UpdateStopPrefabOptions();
                 UpdateDistrictsList();
+                UpdateNetworkStats();
             }
             else
             {
                 HoveredRouteId = 0;
                 HoveredStopIndex = -1;
+                HoveredDiagnosticIndex = -1;
             }
             m_PanelVisible.Update(nextState);
             log.Info($"Toggle transit planner panel: {nextState}");
@@ -290,6 +314,7 @@ namespace AutoBusLines
             generator?.UpdateDiscoveredPrefabs();
             UpdateStopPrefabOptions();
             UpdateDistrictsList();
+            UpdateNetworkStats();
             m_PanelVisible.Update(true);
         }
 
@@ -298,6 +323,7 @@ namespace AutoBusLines
             m_PanelVisible.Update(false);
             HoveredRouteId = 0;
             HoveredStopIndex = -1;
+            HoveredDiagnosticIndex = -1;
         }
 
         private void OnGeneratePlan()
@@ -444,6 +470,16 @@ namespace AutoBusLines
             log.Info($"Set ExcludeDeadEnds: {value}");
         }
 
+        private void OnSetHighlightDiagnostics(bool value)
+        {
+            if (Mod.setting != null)
+            {
+                Mod.setting.HighlightDiagnostics = value;
+                Mod.setting.Apply();
+            }
+            m_HighlightDiagnostics?.Update(value);
+        }
+
         private void OnSetDeadEndThreshold(int value)
         {
             value = Math.Max(50, Math.Min(2000, value));
@@ -545,6 +581,18 @@ namespace AutoBusLines
             }
         }
 
+        private void OnResetSettings()
+        {
+            var s = Mod.setting;
+            if (s == null) return;
+            s.SetDefaults();
+            s.Apply();
+            SyncSettingsToUI();
+            string resetMsg = ModLocalization.Status("SettingsReset", "Settings restored to default values.");
+            m_CustomizationStatus?.Update(resetMsg);
+            log.Info("Settings restored to default values.");
+        }
+
         private void OnDeleteAll()
         {
             log.Info("Delete all bus lines and stops triggered via Plan Panel UI.");
@@ -552,6 +600,7 @@ namespace AutoBusLines
             if (generator != null)
             {
                 generator.DeleteAllBusLinesAndStops();
+                UpdateNetworkStats();
                 log.Info("Deletion complete.");
             }
         }
@@ -791,6 +840,7 @@ namespace AutoBusLines
             var result = generator.PlaceStopsOnly(districtEntity, stopModel, density, spacing);
             string msg = ModLocalization.Status("PlacedStops", "Successfully placed {0} bus stops in {1}! ({2} pre-existing stops preserved)", result.placed, result.districtName, result.reused);
             m_StopsOnlyStatus?.Update(msg);
+            UpdateNetworkStats();
             log.Info(msg);
         }
 
@@ -806,7 +856,20 @@ namespace AutoBusLines
             var result = generator.ClearUnusedStops(districtEntity);
             string msg = ModLocalization.Status("RemovedUnused", "Removed {0} unused roadside bus stops in {1}.", result.deletedCount, result.districtName);
             m_StopsOnlyStatus?.Update(msg);
+            UpdateNetworkStats();
             log.Info(msg);
+        }
+
+        public void UpdateNetworkStats()
+        {
+            var generator = World.GetExistingSystemManaged<BusLineGenerator>();
+            if (generator != null)
+            {
+                var summary = generator.EvaluateRoadNetworkHealth();
+                m_DiagnosticsJson?.Update(JsonConvert.SerializeObject(summary ?? new NetworkHealthSummary(), Formatting.None));
+                m_NetworkStatsJson?.Update(
+                    $"{{\"ExistingLineCount\":{summary.ExistingLineCount},\"ExistingStopCount\":{summary.ExistingStopCount},\"BusDepotCount\":{summary.BusDepotCount},\"BrokenLineCount\":{summary.BrokenLineCount},\"Issues\":{summary.Issues}}}");
+            }
         }
 
         /// <summary>
@@ -826,6 +889,7 @@ namespace AutoBusLines
             m_EnablePlanMode?.Update(s.EnablePlanMode);
             m_ConnectTransitHubs?.Update(s.ConnectTransitHubs);
             m_ExcludeDeadEnds?.Update(s.ExcludeDeadEnds);
+            m_HighlightDiagnostics?.Update(s.HighlightDiagnostics);
             m_DeadEndDistanceThreshold?.Update(s.DeadEndDistanceThreshold);
             m_MinStopsPerLine?.Update(s.MinStopsPerLine);
             m_MaxStopsPerLine?.Update(s.MaxStopsPerLine);

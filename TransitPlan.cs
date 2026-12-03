@@ -66,4 +66,39 @@ namespace AutoBusLines
         [JsonIgnore]
         public BusLineGenerator.PlacedStop InternalStop;
     }
+
+    public class NetworkDiagnosticItem
+    {
+        /// <summary>
+        /// "DisconnectedIsland", "OneWayTrap", or "BrokenLine"
+        /// </summary>
+        public string Kind;
+
+        public int EdgeEntityIndex;
+        public float X;
+        public float Y;
+        public float Z;
+        public string Title;
+        public string Detail;
+        public float LengthMeters;
+    }
+
+    public class NetworkHealthSummary
+    {
+        public int RoadEdgeCount;
+        public int DrivableEdgeCount;
+        public int IslandCount;
+        public int ReachableIslandCount;
+        public int DisconnectedIslandCount;
+        public int BusDepotCount;
+        public int BusStationCount;
+        public int OneWayTrapCount;
+        public int BrokenLineCount;
+        public int ExistingStopCount;
+        public int ExistingLineCount;
+        public int Issues;
+        public bool CanPlan;
+        public string PrimaryWarning = "";
+        public List<NetworkDiagnosticItem> Diagnostics = new List<NetworkDiagnosticItem>();
+    }
 }

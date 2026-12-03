@@ -1242,15 +1242,49 @@ namespace AutoBusLines
 
         private bool HasConflictingNonBusStopNearPosition(Entity roadEntity, float3 candidatePos, float2 curbOutwardXZ, float minClearance = 14f)
         {
-            if (roadEntity == Entity.Null || !EntityManager.Exists(roadEntity) || !EntityManager.HasBuffer<Game.Objects.SubObject>(roadEntity))
+            if (roadEntity == Entity.Null || !EntityManager.Exists(roadEntity))
                 return false;
 
-            var subObjects = EntityManager.GetBuffer<Game.Objects.SubObject>(roadEntity);
+            if (HasConflictingNonBusStopOnEdge(roadEntity, candidatePos, curbOutwardXZ, minClearance))
+                return true;
+
+            if (!EntityManager.HasComponent<Edge>(roadEntity))
+                return false;
+
+            var edge = EntityManager.GetComponentData<Edge>(roadEntity);
+            Entity[] nodes = { edge.m_Start, edge.m_End };
+            for (int n = 0; n < nodes.Length; n++)
+            {
+                Entity node = nodes[n];
+                if (node == Entity.Null || !EntityManager.Exists(node) || !EntityManager.HasBuffer<ConnectedEdge>(node))
+                    continue;
+
+                var connected = EntityManager.GetBuffer<ConnectedEdge>(node);
+                for (int c = 0; c < connected.Length; c++)
+                {
+                    Entity adjEdge = connected[c].m_Edge;
+                    if (adjEdge == Entity.Null || adjEdge == roadEntity || !EntityManager.Exists(adjEdge))
+                        continue;
+
+                    if (HasConflictingNonBusStopOnEdge(adjEdge, candidatePos, curbOutwardXZ, minClearance))
+                        return true;
+                }
+            }
+
+            return false;
+        }
+
+        private bool HasConflictingNonBusStopOnEdge(Entity edgeEntity, float3 candidatePos, float2 curbOutwardXZ, float minClearance)
+        {
+            if (edgeEntity == Entity.Null || !EntityManager.Exists(edgeEntity) || !EntityManager.HasBuffer<Game.Objects.SubObject>(edgeEntity))
+                return false;
+
+            var subObjects = EntityManager.GetBuffer<Game.Objects.SubObject>(edgeEntity);
             if (subObjects.Length == 0)
                 return false;
 
-            bool hasCurve = EntityManager.HasComponent<Curve>(roadEntity);
-            Curve roadCurve = hasCurve ? EntityManager.GetComponentData<Curve>(roadEntity) : default;
+            bool hasCurve = EntityManager.HasComponent<Curve>(edgeEntity);
+            Curve roadCurve = hasCurve ? EntityManager.GetComponentData<Curve>(edgeEntity) : default;
             bool hasOutward = math.lengthsq(curbOutwardXZ) > 0.001f;
 
             for (int i = 0; i < subObjects.Length; i++)
@@ -1286,7 +1320,12 @@ namespace AutoBusLines
 
                 MathUtils.Distance(roadCurve.m_Bezier.xz, subPos.xz, out float subT);
                 float3 subCenter = MathUtils.Position(roadCurve.m_Bezier, subT);
-                if (math.dot(subPos.xz - subCenter.xz, curbOutwardXZ) >= 0f)
+                float2 subOffsetXZ = subPos.xz - subCenter.xz;
+                // Center median tram platforms sit across travel lanes from outer curbside bus stops
+                if (math.lengthsq(subOffsetXZ) < 1.8f * 1.8f)
+                    continue;
+
+                if (math.dot(subOffsetXZ, curbOutwardXZ) >= 0f)
                     return true;
             }
 
