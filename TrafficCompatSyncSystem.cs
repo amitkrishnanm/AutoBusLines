@@ -49,6 +49,7 @@ namespace AutoBusLines
             public readonly LaneFlags MatchFlags;
             public readonly bool HasCar;
             public readonly bool HasBicycle;
+            public readonly TrackTypes TrackType;
 
             public LaneRole(EntityManager em, in NetCompositionLane lane)
             {
@@ -57,23 +58,29 @@ namespace AutoBusLines
 
                 bool hasCar = false;
                 bool hasBike = false;
-                if ((lane.m_Flags & LaneFlags.Road) != 0 &&
-                    lane.m_Lane != Entity.Null &&
-                    em.Exists(lane.m_Lane) &&
-                    em.HasComponent<CarLaneData>(lane.m_Lane))
+                TrackTypes trackType = TrackTypes.None;
+                if (lane.m_Lane != Entity.Null && em.Exists(lane.m_Lane))
                 {
-                    RoadTypes roadTypes = em.GetComponentData<CarLaneData>(lane.m_Lane).m_RoadTypes;
-                    hasCar = (roadTypes & RoadTypes.Car) != 0;
-                    hasBike = (roadTypes & RoadTypes.Bicycle) != 0;
+                    if ((lane.m_Flags & LaneFlags.Road) != 0 && em.HasComponent<CarLaneData>(lane.m_Lane))
+                    {
+                        RoadTypes roadTypes = em.GetComponentData<CarLaneData>(lane.m_Lane).m_RoadTypes;
+                        hasCar = (roadTypes & RoadTypes.Car) != 0;
+                        hasBike = (roadTypes & RoadTypes.Bicycle) != 0;
+                    }
+                    if ((lane.m_Flags & LaneFlags.Track) != 0 && em.HasComponent<TrackLaneData>(lane.m_Lane))
+                    {
+                        trackType = em.GetComponentData<TrackLaneData>(lane.m_Lane).m_TrackTypes;
+                    }
                 }
 
                 HasCar = hasCar;
                 HasBicycle = hasBike;
+                TrackType = trackType;
             }
 
             public bool MatchesExact(in LaneRole other)
             {
-                return MatchFlags == other.MatchFlags && HasCar == other.HasCar && HasBicycle == other.HasBicycle;
+                return MatchFlags == other.MatchFlags && HasCar == other.HasCar && HasBicycle == other.HasBicycle && TrackType == other.TrackType;
             }
 
             public bool MatchesCarSplitFallback(in LaneRole other)
@@ -579,8 +586,52 @@ namespace AutoBusLines
 
         public static readonly Dictionary<Entity, Entity> PendingEdgeCompositions = new Dictionary<Entity, Entity>();
 
+        private const string SharedTransitionsDomainKey = "CS2.AutoTransit.TrafficSyncHandledEdges.v1";
+        private const string SharedClaimAwareSystemsDomainKey = "CS2.AutoTransit.TrafficSyncClaimAwareSystems.v1";
+        private static bool _loggedLegacyPeerSkip;
+
+        private static System.Collections.Hashtable GetOrCreateSharedTable(string key)
+        {
+            if (AppDomain.CurrentDomain.GetData(key) is System.Collections.Hashtable existing)
+                return existing;
+
+            var created = System.Collections.Hashtable.Synchronized(new System.Collections.Hashtable());
+            AppDomain.CurrentDomain.SetData(key, created);
+            return AppDomain.CurrentDomain.GetData(key) as System.Collections.Hashtable ?? created;
+        }
+
+        private static bool TryClaimEdgeTransition(ulong worldSeq, int frameCount, Entity edge, Entity oldComp, Entity newComp)
+        {
+            var table = GetOrCreateSharedTable(SharedTransitionsDomainKey);
+            string framePrefix = $"{frameCount}|";
+            string edgeKey = $"w{worldSeq}:{edge.Index}.{edge.Version}";
+            string token = $"{framePrefix}{oldComp.Index}.{oldComp.Version}->{newComp.Index}.{newComp.Version}";
+
+            lock (table.SyncRoot)
+            {
+                if (table.Count > 4096)
+                {
+                    var staleKeys = new List<object>();
+                    foreach (System.Collections.DictionaryEntry entry in table)
+                    {
+                        if (entry.Value is not string s || !s.StartsWith(framePrefix, StringComparison.Ordinal))
+                            staleKeys.Add(entry.Key);
+                    }
+                    for (int i = 0; i < staleKeys.Count; i++)
+                        table.Remove(staleKeys[i]);
+                }
+
+                if (table[edgeKey] is string existing && string.Equals(existing, token, StringComparison.Ordinal))
+                    return false;
+
+                table[edgeKey] = token;
+                return true;
+            }
+        }
+
         public static bool EnsureInitialized(World world)
         {
+            GetOrCreateSharedTable(SharedClaimAwareSystemsDomainKey)[typeof(AutoBusLinesTrafficSyncSystem).FullName] = true;
             if (!_probeAttempted)
             {
                 _probeAttempted = true;
@@ -667,15 +718,21 @@ namespace AutoBusLines
             Log.Info($"Traffic drop detail edge={edge} missingOldIdx={missingOldIdx} | OLD: {FormatCompLanes(pair.OldComp)} | NEW: {FormatCompLanes(pair.NewComp)}");
         }
 
-        public static void SyncChangedCompositions(EntityManager em)
+        public static void SyncChangedCompositions(World world, EntityManager em)
         {
             if (_bridge == null || PendingEdgeCompositions.Count == 0)
+                return;
+
+            if (HasLegacyPeerBeforeSelfInMod4(world))
                 return;
 
             SyncStats stats = new SyncStats { DropDiagLogsRemaining = 12 };
             var edgeMappings = new Dictionary<Entity, Dictionary<int, MappedLaneInfo>>();
             var affectedNodes = new HashSet<Entity>();
             _currentEdgeCompPairs.Clear();
+
+            ulong worldSeq = world != null ? world.Unmanaged.SequenceNumber : 0UL;
+            int frameCount = UnityEngine.Time.frameCount;
 
             foreach (var kv in PendingEdgeCompositions)
             {
@@ -691,6 +748,9 @@ namespace AutoBusLines
 
                 Entity newCompEdge = em.GetComponentData<Composition>(edge).m_Edge;
                 if (newCompEdge == Entity.Null || newCompEdge == oldCompEdge)
+                    continue;
+
+                if (!TryClaimEdgeTransition(worldSeq, frameCount, edge, oldCompEdge, newCompEdge))
                     continue;
 
                 if (!TryBuildEdgeLaneMapping(em, oldCompEdge, newCompEdge, ref stats, out var laneMap))
@@ -839,7 +899,8 @@ namespace AutoBusLines
 
                 if (!TryInspectMod4Order(updateSystem, updatesField, rangesField, sdSystemField,
                         out int netCompIdx, out int syncIdx, out int syncCount,
-                        out int earliestTrafficIdx, out ComponentSystemBase earliestTrafficSys, out string summary))
+                        out int earliestTrafficIdx, out ComponentSystemBase earliestTrafficSys,
+                        out int legacyPeerIdx, out ComponentSystemBase legacyPeerSys, out string summary))
                 {
                     return;
                 }
@@ -849,7 +910,8 @@ namespace AutoBusLines
                 bool orderBad =
                     syncCount != 1 ||
                     (netCompIdx >= 0 && syncIdx <= netCompIdx) ||
-                    (earliestTrafficIdx >= 0 && syncIdx >= earliestTrafficIdx);
+                    (earliestTrafficIdx >= 0 && syncIdx >= earliestTrafficIdx) ||
+                    (legacyPeerIdx >= 0 && syncIdx < legacyPeerIdx && (earliestTrafficIdx < 0 || legacyPeerIdx < earliestTrafficIdx));
                 if (!orderBad || refMapField == null)
                     return;
 
@@ -871,22 +933,15 @@ namespace AutoBusLines
                     }
                 }
 
-                // Prefer anchoring immediately before the earliest Traffic/LaneSystem system whenever that system
-                // already executes after NetCompositionSystem; otherwise anchor directly after NetCompositionSystem.
-                if (earliestTrafficSys != null && (netCompIdx < 0 || earliestTrafficIdx > netCompIdx))
+                // If a legacy non-claim-aware peer sync system exists before Traffic, run after it so it handles
+                // the single pass and we skip; otherwise anchor directly before earliest Traffic system or after NetCompositionSystem.
+                if (legacyPeerSys != null && (earliestTrafficIdx < 0 || legacyPeerIdx < earliestTrafficIdx))
                 {
-                    MethodInfo registerMethod = usType.GetMethod("Register",
-                        flags,
-                        null,
-                        new[] { typeof(int), typeof(ComponentSystemBase), typeof(ComponentSystemBase), typeof(SystemUpdatePhase) },
-                        null);
-                    FieldInfo addIdxField = usType.GetField("m_AddIndex", flags);
-                    if (registerMethod != null && addIdxField != null)
-                    {
-                        int addIdx = (int)addIdxField.GetValue(updateSystem) + 1;
-                        addIdxField.SetValue(updateSystem, addIdx);
-                        registerMethod.Invoke(updateSystem, new object[] { addIdx - 1000000, syncSys, earliestTrafficSys, SystemUpdatePhase.Modification4 });
-                    }
+                    RegisterRelativeToSystem(updateSystem, usType, flags, syncSys, legacyPeerSys, afterAnchor: true);
+                }
+                else if (earliestTrafficSys != null && (netCompIdx < 0 || earliestTrafficIdx > netCompIdx))
+                {
+                    RegisterRelativeToSystem(updateSystem, usType, flags, syncSys, earliestTrafficSys, afterAnchor: false);
                 }
                 else if (netCompSys != null)
                 {
@@ -897,7 +952,7 @@ namespace AutoBusLines
                 {
                     refreshMethod.Invoke(updateSystem, null);
                     if (TryInspectMod4Order(updateSystem, updatesField, rangesField, sdSystemField,
-                            out _, out _, out _, out _, out _, out string fixedSummary))
+                            out _, out _, out _, out _, out _, out _, out _, out string fixedSummary))
                     {
                         Log.Warn($"Modification4 order corrected -> {fixedSummary}");
                     }
@@ -945,6 +1000,87 @@ namespace AutoBusLines
                    st == _trafficLaneSystemType;
         }
 
+        private static void RegisterRelativeToSystem(
+            UpdateSystem updateSystem,
+            Type usType,
+            BindingFlags flags,
+            ComponentSystemBase system,
+            ComponentSystemBase anchorSystem,
+            bool afterAnchor)
+        {
+            MethodInfo registerMethod = usType.GetMethod("Register",
+                flags,
+                null,
+                new[] { typeof(int), typeof(ComponentSystemBase), typeof(ComponentSystemBase), typeof(SystemUpdatePhase) },
+                null);
+            FieldInfo addIdxField = usType.GetField("m_AddIndex", flags);
+            if (registerMethod == null || addIdxField == null)
+                return;
+
+            int addIdx = (int)addIdxField.GetValue(updateSystem) + 1;
+            addIdxField.SetValue(updateSystem, addIdx);
+            int sortIndex = afterAnchor ? (addIdx + 1000000) : (addIdx - 1000000);
+            registerMethod.Invoke(updateSystem, new object[] { sortIndex, system, anchorSystem, SystemUpdatePhase.Modification4 });
+        }
+
+        private static bool IsPeerSyncSystem(Type st)
+        {
+            return st != typeof(AutoBusLinesTrafficSyncSystem) &&
+                   st.Name.EndsWith("TrafficSyncSystem", StringComparison.Ordinal);
+        }
+
+        private static bool IsClaimAwarePeer(Type st)
+        {
+            var table = GetOrCreateSharedTable(SharedClaimAwareSystemsDomainKey);
+            return table.ContainsKey(st.FullName);
+        }
+
+        private static bool HasLegacyPeerBeforeSelfInMod4(World world)
+        {
+            if (world == null)
+                return false;
+
+            try
+            {
+                var updateSystem = world.GetExistingSystemManaged<UpdateSystem>();
+                if (updateSystem == null)
+                    return false;
+
+                const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                Type usType = typeof(UpdateSystem);
+                FieldInfo updatesField = usType.GetField("m_Updates", flags);
+                FieldInfo rangesField = usType.GetField("m_UpdateRanges", flags);
+                Type sysDataType = usType.GetNestedType("SystemData", BindingFlags.Public | BindingFlags.NonPublic);
+                FieldInfo sdSystemField = sysDataType?.GetField("m_System", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                if (updatesField == null || rangesField == null || sdSystemField == null)
+                    return false;
+
+                if (!TryInspectMod4Order(updateSystem, updatesField, rangesField, sdSystemField,
+                        out int netCompIdx, out int syncIdx, out _,
+                        out _, out _, out int legacyPeerIdx, out ComponentSystemBase legacyPeerSys, out _))
+                {
+                    return false;
+                }
+
+                if (legacyPeerSys != null && legacyPeerSys.Enabled &&
+                    legacyPeerIdx >= 0 && legacyPeerIdx < syncIdx &&
+                    (netCompIdx < 0 || legacyPeerIdx > netCompIdx))
+                {
+                    if (!_loggedLegacyPeerSkip)
+                    {
+                        _loggedLegacyPeerSkip = true;
+                        Log.Info($"Deferring Traffic sync to legacy peer {legacyPeerSys.GetType().FullName}@{legacyPeerIdx} in Modification4.");
+                    }
+                    return true;
+                }
+            }
+            catch
+            {
+            }
+
+            return false;
+        }
+
         private static bool TryInspectMod4Order(
             UpdateSystem updateSystem,
             FieldInfo updatesField,
@@ -955,6 +1091,8 @@ namespace AutoBusLines
             out int syncCount,
             out int earliestTrafficIdx,
             out ComponentSystemBase earliestTrafficSys,
+            out int legacyPeerIdx,
+            out ComponentSystemBase legacyPeerSys,
             out string summary)
         {
             netCompIdx = -1;
@@ -962,6 +1100,8 @@ namespace AutoBusLines
             syncCount = 0;
             earliestTrafficIdx = -1;
             earliestTrafficSys = null;
+            legacyPeerIdx = -1;
+            legacyPeerSys = null;
             summary = string.Empty;
 
             var updates = updatesField.GetValue(updateSystem) as System.Collections.IList;
@@ -989,6 +1129,15 @@ namespace AutoBusLines
                 {
                     if (syncIdx < 0) syncIdx = rel;
                     syncCount++;
+                    interesting = true;
+                }
+                else if (IsPeerSyncSystem(st))
+                {
+                    if (sys.Enabled && !IsClaimAwarePeer(st) && legacyPeerIdx < 0)
+                    {
+                        legacyPeerIdx = rel;
+                        legacyPeerSys = sys;
+                    }
                     interesting = true;
                 }
                 else if (IsTrafficOrLaneSystemType(st))
@@ -1419,7 +1568,7 @@ namespace AutoBusLines
             try
             {
                 if (TrafficCompatState.EnsureInitialized(World))
-                    TrafficCompatState.SyncChangedCompositions(EntityManager);
+                    TrafficCompatState.SyncChangedCompositions(World, EntityManager);
             }
             finally
             {

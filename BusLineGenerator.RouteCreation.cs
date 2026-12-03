@@ -1183,18 +1183,53 @@ namespace AutoBusLines
             {
                 if (EntityManager.HasComponent<Game.Objects.SubObjectsUpdated>(roadEntity))
                     EntityManager.RemoveComponent<Game.Objects.SubObjectsUpdated>(roadEntity);
-
-                MarkEntityUpdatedIfValid(roadEntity, includeBatches: true);
             }
 
-            foreach (var node in directNodes)
-                MarkEntityUpdatedIfValid(node, includeBatches: true);
+            MarkNetEntitiesUpdatedWithSubLanes(primaryRoads, includeBatches: true);
+            MarkNetEntitiesUpdatedWithSubLanes(directNodes, includeBatches: true);
+            MarkNetEntitiesUpdatedWithSubLanes(neighborEdges, includeBatches: true);
+            MarkNetEntitiesUpdatedWithSubLanes(farNodes, includeBatches: false);
+        }
 
-            foreach (var adjEdge in neighborEdges)
-                MarkEntityUpdatedIfValid(adjEdge, includeBatches: true);
+        private void MarkNetEntitiesUpdatedWithSubLanes(IEnumerable<Entity> entities, bool includeBatches)
+        {
+            foreach (var entity in entities)
+            {
+                MarkEntityUpdatedIfValid(entity, includeBatches);
+                MarkTrackAndConnectionSubLanesUpdated(entity);
+            }
+        }
 
-            foreach (var farNode in farNodes)
-                MarkEntityUpdatedIfValid(farNode, includeBatches: false);
+        /// <summary>
+        /// Marks live TrackLane and non-slave ConnectionLane SubLanes on an updated edge or node as Updated
+        /// so LanesModifiedSystem refreshes tram/track PathNodes alongside CarLanes.
+        /// </summary>
+        private void MarkTrackAndConnectionSubLanesUpdated(Entity netEntity)
+        {
+            if (netEntity == Entity.Null || !EntityManager.Exists(netEntity) || !EntityManager.HasBuffer<Game.Net.SubLane>(netEntity))
+                return;
+
+            var lanesToUpdate = new List<Entity>();
+            var subLanes = EntityManager.GetBuffer<Game.Net.SubLane>(netEntity);
+            for (int i = 0; i < subLanes.Length; i++)
+            {
+                Entity subLane = subLanes[i].m_SubLane;
+                if (subLane == Entity.Null || !EntityManager.Exists(subLane))
+                    continue;
+                if (EntityManager.HasComponent<Created>(subLane)
+                    || EntityManager.HasComponent<Deleted>(subLane)
+                    || EntityManager.HasComponent<Temp>(subLane)
+                    || EntityManager.HasComponent<Updated>(subLane))
+                    continue;
+
+                bool isTrackOrConnection = EntityManager.HasComponent<Game.Net.TrackLane>(subLane)
+                    || (EntityManager.HasComponent<Game.Net.ConnectionLane>(subLane) && !EntityManager.HasComponent<SlaveLane>(subLane));
+                if (isTrackOrConnection)
+                    lanesToUpdate.Add(subLane);
+            }
+
+            for (int i = 0; i < lanesToUpdate.Count; i++)
+                EntityManager.AddComponentData(lanesToUpdate[i], default(Updated));
         }
 
         private void CollectEdgeNodes(Entity edgeEntity, HashSet<Entity> targetNodes, HashSet<Entity> excludeNodes = null)
