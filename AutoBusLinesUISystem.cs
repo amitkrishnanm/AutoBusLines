@@ -92,7 +92,7 @@ namespace AutoBusLines
             AddBinding(m_TicketPriceMax = new ValueBinding<int>(kGroup, "ticketPriceMax", Setting.TicketPriceMax));
             AddBinding(m_TicketPriceGameDefault = new ValueBinding<int>(kGroup, "ticketPriceGameDefault", Setting.TicketPriceGameDefault));
             AddBinding(m_CustomizationStatus = new ValueBinding<string>(kGroup, "customizationStatus", ""));
-            AddBinding(m_ModVersion = new ValueBinding<string>(kGroup, "modVersion", s?.ModVersion ?? "2.1.4"));
+            AddBinding(m_ModVersion = new ValueBinding<string>(kGroup, "modVersion", s?.ModVersion ?? "2.1.5"));
             AddBinding(m_NetworkStatsJson = new ValueBinding<string>(kGroup, "networkStatsJson", "{}"));
             AddBinding(m_DiagnosticsJson = new ValueBinding<string>(kGroup, "diagnosticsJson", "{}"));
             AddBinding(m_HighlightDiagnostics = new ValueBinding<bool>(kGroup, "highlightDiagnostics", s?.HighlightDiagnostics ?? true));
