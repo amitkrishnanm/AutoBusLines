@@ -312,6 +312,7 @@ namespace AutoBusLines
                         continue;
 
                     var genBuffer = em.GetBuffer<TGenConn>(modConnEnt);
+                    bool wasOriginallyEmpty = genBuffer.Length == 0;
                     for (int g = genBuffer.Length - 1; g >= 0; g--)
                     {
                         object boxedGen = genBuffer[g];
@@ -397,7 +398,7 @@ namespace AutoBusLines
                     if (genBuffer.Length > 1)
                         DeduplicateGenBuffer(genBuffer);
 
-                    if (genBuffer.Length == 0)
+                    if (!wasOriginallyEmpty && genBuffer.Length == 0)
                     {
                         modBuffer.RemoveAt(k);
                         anyModBufferChanged = true;
