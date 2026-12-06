@@ -3,7 +3,7 @@
 [![Paradox Mods](https://img.shields.io/badge/Paradox%20Mods-161531-blue.svg)](https://mods.paradoxplaza.com/mods/161531/Windows)
 [![Cities: Skylines II](https://img.shields.io/badge/Cities:%20Skylines%20II-Mod-orange.svg)](https://www.paradoxinteractive.com/games/cities-skylines-ii)
 [![Version](https://img.shields.io/badge/Version-2.1.2-green.svg)](https://mods.paradoxplaza.com/mods/161531/Windows)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE.md)
+[![License: All Rights Reserved](https://img.shields.io/badge/License-All%20Rights%20Reserved-red.svg)](LICENSE.md)
 
 Auto Bus Lines automatically designs and constructs complete, functional bus transit networks across your entire city. Open the planner, calculate a transit plan, review it interactively, tweak what you want, and hit **Build Selected**.
 
@@ -94,4 +94,4 @@ All UI, Mod Settings, and status text is loaded from embedded JSON files under `
 
 ## License
 
-This project is open-source software licensed under the **GNU General Public License v3.0 (GPL-3.0)**. See the [LICENSE.md](LICENSE.md) file for details.
+This project is **All Rights Reserved** (source-available for personal local builds and GitHub contributions only; no commercial use, redistribution, or patent grant). See [LICENSE.md](LICENSE.md) for details.
