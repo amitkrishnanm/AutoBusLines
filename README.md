@@ -2,12 +2,13 @@
 
 [![Paradox Mods](https://img.shields.io/badge/Paradox%20Mods-161531-blue.svg)](https://mods.paradoxplaza.com/mods/161531/Windows)
 [![Cities: Skylines II](https://img.shields.io/badge/Cities:%20Skylines%20II-Mod-orange.svg)](https://www.paradoxinteractive.com/games/cities-skylines-ii)
-[![Version](https://img.shields.io/badge/Version-2.1.2-green.svg)](https://mods.paradoxplaza.com/mods/161531/Windows)
+[![Version](https://img.shields.io/badge/Version-2.1.6-green.svg)](https://mods.paradoxplaza.com/mods/161531/Windows)
 [![License: All Rights Reserved](https://img.shields.io/badge/License-All%20Rights%20Reserved-red.svg)](LICENSE.md)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-kl09joker-yellow.svg)](https://buymeacoffee.com/kl09joker)
 
 Auto Bus Lines automatically designs and constructs complete, functional bus transit networks across your entire city. Open the planner, calculate a transit plan, review it interactively, tweak what you want, and hit **Build Selected**.
 
-**[Available on Paradox Mods](https://mods.paradoxplaza.com/mods/161531/Windows)**
+**[Available on Paradox Mods](https://mods.paradoxplaza.com/mods/161531/Windows)** · **[Paradox Forum Discussion](https://forum.paradoxplaza.com/forum/threads/auto-bus-lines.1943430/)** · **[Buy Me a Coffee](https://buymeacoffee.com/kl09joker)**
 
 ---
 
@@ -48,14 +49,15 @@ Auto Bus Lines automatically designs and constructs complete, functional bus tra
 - Supports vanilla EU and NA bus stop models (shelter, sign, bikes).
 - Custom/modded bus stop prefabs are detected and shown with their mod thumbnail in the Settings selector.
 
-### ⚙️ Settings Tab
+### ⚙️ Settings & Compatibility
 - Stop density presets: Balanced, Dense, Ultra / Every Block, Low / Express, Custom.
-- Target stop spacing slider (60m – 500m).
+- Target stop spacing slider (60m – 1000m).
 - Min / max stops per line, maximum route length.
 - Line color scheme (Per Station or Random Rainbow).
 - Custom bus stop model selector with squared visual thumbnails.
 - Auto-generate on city load toggle.
 - Repair Broken Bus Lines tool.
+- Coexists safely with **Traffic** mod and **Auto Tram Lines** (`TrafficCompatSyncSystem`) without double-shifting custom lane connections or breaking tram track PathNodes.
 
 ---
 
