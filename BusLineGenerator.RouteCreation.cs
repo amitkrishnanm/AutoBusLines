@@ -376,10 +376,14 @@ namespace AutoBusLines
 
                     if (EntityManager.HasBuffer<LayoutElement>(veh))
                     {
+                        // The layout of a vehicle lists the vehicle itself, so tagging it moves the buffer being read.
                         var layout = EntityManager.GetBuffer<LayoutElement>(veh);
+                        var parts = new Entity[layout.Length];
                         for (int l = 0; l < layout.Length; l++)
+                            parts[l] = layout[l].m_Vehicle;
+
+                        foreach (var part in parts)
                         {
-                            var part = layout[l].m_Vehicle;
                             if (part != Entity.Null && EntityManager.Exists(part) && !EntityManager.HasComponent<Deleted>(part))
                             {
                                 EntityManager.AddComponentData(part, default(Deleted));
