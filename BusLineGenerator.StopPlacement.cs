@@ -116,7 +116,11 @@ namespace AutoBusLines
                 for (int sub = 0; sub < subObjects.Length; sub++)
                 {
                     var subEnt = subObjects[sub].m_SubObject;
-                    if (EntityManager.HasComponent<Game.Routes.TransportStop>(subEnt) &&
+                    if (subEnt != Entity.Null &&
+                        EntityManager.Exists(subEnt) &&
+                        !EntityManager.HasComponent<Deleted>(subEnt) &&
+                        !EntityManager.HasComponent<Game.Tools.Temp>(subEnt) &&
+                        EntityManager.HasComponent<Game.Routes.TransportStop>(subEnt) &&
                         EntityManager.HasComponent<PrefabRef>(subEnt))
                     {
                         var p = EntityManager.GetComponentData<PrefabRef>(subEnt).m_Prefab;
@@ -371,68 +375,17 @@ namespace AutoBusLines
                                                  List<Entity> candidatePrefabs,
                                                  ref Unity.Mathematics.Random rng,
                                                  float minSpacingCap,
+                                                 float effectiveSpacing,
                                                  bool planOnly,
                                                  int currentGlobalStopCount,
                                                  out PlacedStop placedStop,
                                                  Dictionary<Entity, int> placementCounts = null)
         {
             placedStop = default;
-            if (IsElevatedOrBridge(roadEntity))
+            if (IsElevatedOrBridge(roadEntity) || (span.IsDeadEnd && IsOneWayRoad(roadEntity, out _)))
                 return false;
 
-            bool isReverseSide = (spanOrderInCorridor % 2 != 0);
-
-            float3 forward = corridorTan;
-            if (math.lengthsq(forward) < 0.001f)
-                forward = span.MidTangent;
-
-            bool isOneWay = IsOneWayRoad(roadEntity, out bool forwardFlow);
-            if (isOneWay && span.IsDeadEnd)
-                return false;
-
-            bool isOutbound;
-
-            if (isOneWay)
-            {
-                // One-way road: align stop orientation with the legal traffic flow direction.
-                // Never place stops on the reverse-flow side facing oncoming traffic.
-                if (EntityManager.HasComponent<Game.Net.Curve>(roadEntity))
-                {
-                    var curve = EntityManager.GetComponentData<Game.Net.Curve>(roadEntity);
-                    float3 roadTan = MathUtils.Tangent(curve.m_Bezier, t);
-                    if (math.lengthsq(roadTan) > 0.001f)
-                    {
-                        roadTan = math.normalizesafe(new float3(roadTan.x, 0f, roadTan.z));
-                        forward = forwardFlow ? roadTan : -roadTan;
-                    }
-                    else
-                    {
-                        forward = forwardFlow ? forward : -forward;
-                    }
-                }
-                else
-                {
-                    forward = forwardFlow ? forward : -forward;
-                }
-
-                isOutbound = (math.dot(forward, span.CorridorForwardTangent) >= 0f);
-            }
-            else
-            {
-                // Two-way road: Staggered / Alternating stop placement along the corridor:
-                // Even span index (k % 2 == 0): Stop on forward right sidewalk (outbound travel direction)
-                // Odd span index (k % 2 == 1): Stop on reverse right sidewalk (opposite side / inbound travel direction)
-                // This ensures balanced two-way transit service across adjacent blocks without clustering!
-                if (isReverseSide)
-                {
-                    forward = -forward;
-                    isOutbound = false;
-                }
-                else
-                {
-                    isOutbound = true;
-                }
-            }
+            float3 forward = ComputeStopForwardDirection(span, roadEntity, t, corridorTan, spanOrderInCorridor, out bool isReverseSide, out bool isOutbound);
 
             // Calculate road half-width dynamically from NetCompositionData to place stops accurately on the outer curb
             float roadHalfWidth = 6.0f;
@@ -466,15 +419,9 @@ namespace AutoBusLines
             float curbOffset = math.max(3.2f, roadHalfWidth - 1.2f);
             float3 stopPos = roadPos + curbNormal * curbOffset;
 
-            // Proximity cap check: ensure no other stop is too close (e.g. at an intersection corner)
-            if (minSpacingCap > 0f)
-            {
-                for (int k = 0; k < committedStops.Count; k++)
-                {
-                    if (math.distance(stopPos, committedStops[k].Position) < minSpacingCap)
-                        return false;
-                }
-            }
+            // Pre-snap proximity check across all committed stops (same side & cross-curb).
+            if (IsTooCloseToCommittedStop(stopPos, forward, span, effectiveSpacing, minSpacingCap, committedStops))
+                return false;
 
             if (candidatePrefabs == null || candidatePrefabs.Count == 0)
             {
@@ -502,6 +449,12 @@ namespace AutoBusLines
                 placementCounts);
 
             if (selectedPrefab == Entity.Null)
+            {
+                return false;
+            }
+
+            // Re-check proximity after curb snap / longitudinal shift (which can shift up to 36m toward another stop).
+            if (IsTooCloseToCommittedStop(finalStopPos, forward, span, effectiveSpacing, minSpacingCap, committedStops))
             {
                 return false;
             }
@@ -538,11 +491,116 @@ namespace AutoBusLines
             {
                 Position = finalStopPos,
                 Forward = forward,
+                RoadEntity = roadEntity,
                 CorridorIndex = span.CorridorIndex,
                 SpanId = span.SpanId
             });
 
             return true;
+        }
+
+        private float3 ComputeStopForwardDirection(
+            BlockSpan span,
+            Entity roadEntity,
+            float t,
+            float3 corridorTan,
+            int spanOrderInCorridor,
+            out bool isReverseSide,
+            out bool isOutbound)
+        {
+            isReverseSide = (spanOrderInCorridor % 2 != 0);
+            float3 forward = math.lengthsq(corridorTan) < 0.001f ? span.MidTangent : corridorTan;
+
+            if (IsOneWayRoad(roadEntity, out bool forwardFlow))
+            {
+                if (EntityManager.HasComponent<Game.Net.Curve>(roadEntity))
+                {
+                    float3 roadTan = MathUtils.Tangent(EntityManager.GetComponentData<Game.Net.Curve>(roadEntity).m_Bezier, t);
+                    if (math.lengthsq(roadTan) > 0.001f)
+                    {
+                        roadTan = math.normalizesafe(new float3(roadTan.x, 0f, roadTan.z));
+                        forward = forwardFlow ? roadTan : -roadTan;
+                    }
+                    else
+                    {
+                        forward = forwardFlow ? forward : -forward;
+                    }
+                }
+                else
+                {
+                    forward = forwardFlow ? forward : -forward;
+                }
+
+                isOutbound = math.dot(forward, span.CorridorForwardTangent) >= 0f;
+                return forward;
+            }
+
+            if (isReverseSide)
+            {
+                isOutbound = false;
+                return -forward;
+            }
+
+            isOutbound = true;
+            return forward;
+        }
+
+        private static bool IsTooCloseToCommittedStop(
+            float3 pos,
+            float3 forward,
+            BlockSpan span,
+            float effectiveSpacing,
+            float minCollisionSpacing,
+            List<CommittedStopInfo> committedStops)
+        {
+            if (committedStops == null || committedStops.Count == 0)
+                return false;
+
+            float3 flatFwd = math.normalizesafe(new float3(forward.x, 0f, forward.z));
+            float sameCorridorMinDist = math.max(minCollisionSpacing, effectiveSpacing * 0.65f);
+            float oppositeCurbMinDist = math.max(45.0f, math.min(minCollisionSpacing, effectiveSpacing * 0.35f));
+
+            for (int k = 0; k < committedStops.Count; k++)
+            {
+                var c = committedStops[k];
+                float3 cFwd = math.normalizesafe(new float3(c.Forward.x, 0f, c.Forward.z));
+                bool sameDirection = math.lengthsq(flatFwd) > 0.001f &&
+                                     math.lengthsq(cFwd) > 0.001f &&
+                                     math.dot(flatFwd, cFwd) > 0.3f;
+
+                float3 delta = pos - c.Position;
+                delta.y = 0f;
+                float dist = math.length(delta);
+
+                float requiredDist = (c.SpanId >= 0 && c.SpanId == span.SpanId)
+                    ? math.max(minCollisionSpacing, 45.0f)
+                    : oppositeCurbMinDist;
+
+                if (sameDirection)
+                {
+                    bool sameCorridor = span.CorridorIndex >= 0 && c.CorridorIndex == span.CorridorIndex;
+                    float lateralDist = math.length(delta - cFwd * math.dot(delta, cFwd));
+                    bool collinearSameCurb = lateralDist < 24.0f;
+
+                    if (sameCorridor || collinearSameCurb)
+                    {
+                        requiredDist = math.max(requiredDist, sameCorridorMinDist);
+                    }
+                    else
+                    {
+                        requiredDist = math.max(requiredDist, minCollisionSpacing * 0.75f);
+                    }
+                }
+                else if (span.CorridorIndex >= 0 && c.CorridorIndex == span.CorridorIndex)
+                {
+                    requiredDist = math.max(requiredDist, math.clamp(effectiveSpacing * 0.35f, 45.0f, 120.0f));
+                }
+
+                if (dist < requiredDist)
+                    return true;
+            }
+
+            return false;
         }
 
         private static void RecordStopPrefabPlacement(Dictionary<Entity, int> placementCounts, Entity prefabEntity)
@@ -612,12 +670,6 @@ namespace AutoBusLines
             Entity selectedPrefab = PickBalancedCandidate(candidatePrefabs, placementCounts, ref rng);
             bool selectedIsSign = IsBusStopSign(selectedPrefab);
 
-            string selectedModel = Mod.setting != null ? Mod.setting.SelectedStopPrefab : "";
-            bool isExplicitSubset = !string.IsNullOrEmpty(selectedModel)
-                && !selectedModel.Equals("All", StringComparison.OrdinalIgnoreCase)
-                && !selectedModel.Equals("Curbside", StringComparison.OrdinalIgnoreCase)
-                && (Setting.DiscoveredStopPrefabNames.Count == 0 || candidatePrefabs.Count < Setting.DiscoveredStopPrefabNames.Count);
-
             // 1. Check the balanced candidate against strict shelter + curb-area fit (or sign/curbside snap).
             bool roadHasPavedSidewalk = false;
             bool roadSupportsShelter = (!selectedIsSign && !isCurbsideOnly) && CanRoadSupportBusShelter(
@@ -632,7 +684,22 @@ namespace AutoBusLines
             }
 
             if (isCurbsideOnly)
+            {
+                for (int i = 0; i < candidatePrefabs.Count; i++)
+                {
+                    Entity cand = candidatePrefabs[i];
+                    if (cand == selectedPrefab)
+                        continue;
+                    if (TrySnapAndAcceptStopPrefab(
+                            roadEntity, t, roadPos, curbNormal, isStopOnRightSide, cand,
+                            allowOversize: false, placementCounts,
+                            ref finalStopPos, ref snappedRotOverride, ref finalRoadT))
+                    {
+                        return cand;
+                    }
+                }
                 return Entity.Null;
+            }
 
             // 3. Check other non-sign candidates in the user's pool (preferring least-used among fitting ones).
             if (candidatePrefabs.Count > 1)
@@ -664,18 +731,26 @@ namespace AutoBusLines
                 }
             }
 
-            // 4. If no shelter in candidatePrefabs fits, prefer a sign FROM candidatePrefabs ONLY (never unselected signs).
-            Entity selectedSign = PickSelectedSignPrefab(candidatePrefabs, selectedPrefab, placementCounts, ref rng);
-            if (selectedSign != Entity.Null)
+            // 4. If no shelter in candidatePrefabs fits, try signs FROM candidatePrefabs ONLY (never unselected signs).
+            var remainingSigns = new List<Entity>();
+            for (int i = 0; i < candidatePrefabs.Count; i++)
             {
+                if (IsBusStopSign(candidatePrefabs[i]))
+                    remainingSigns.Add(candidatePrefabs[i]);
+            }
+            while (remainingSigns.Count > 0)
+            {
+                Entity signCand = PickSelectedSignPrefab(remainingSigns, selectedPrefab, placementCounts, ref rng);
+                if (signCand == Entity.Null)
+                    break;
                 if (TrySnapAndAcceptStopPrefab(
-                        roadEntity, t, roadPos, curbNormal, isStopOnRightSide, selectedSign,
+                        roadEntity, t, roadPos, curbNormal, isStopOnRightSide, signCand,
                         allowOversize: false, placementCounts,
                         ref finalStopPos, ref snappedRotOverride, ref finalRoadT))
                 {
-                    return selectedSign;
+                    return signCand;
                 }
-                return Entity.Null;
+                remainingSigns.Remove(signCand);
             }
 
             // 5. User explicitly selected only non-sign model(s):
@@ -1136,7 +1211,7 @@ namespace AutoBusLines
                         continue;
 
                     var cld = EntityManager.GetComponentData<CarLaneData>(lanePrefab);
-                    if ((cld.m_RoadTypes & RoadTypes.Car) == 0)
+                    if ((cld.m_RoadTypes & (RoadTypes.Car | RoadTypes.Bicycle)) == 0)
                         continue;
 
                     float halfWidth = EntityManager.HasComponent<NetLaneData>(lanePrefab)
@@ -1395,12 +1470,8 @@ namespace AutoBusLines
                         }
                     }
 
-                    // Check if the target side has a sidewalk
-                    var sideFlags = actualRoadRight ? netComp.m_Flags.m_Right : netComp.m_Flags.m_Left;
-                    if ((sideFlags & (CompositionFlags.Side.Sidewalk | CompositionFlags.Side.WideSidewalk)) == 0)
-                        return false;
-
-                    // Verify NetCompositionArea buildable strip exists and can fit the shelter footprint
+                    // Check sidewalk presence: prefer authoritative NetCompositionArea geometry when available,
+                    // avoiding LHT Invert asymmetry false-rejects on NetCompositionData.m_Flags sides.
                     if (EntityManager.HasBuffer<NetCompositionArea>(comp.m_Edge))
                     {
                         var areas = EntityManager.GetBuffer<NetCompositionArea>(comp.m_Edge);
@@ -1436,11 +1507,21 @@ namespace AutoBusLines
                         }
                         else
                         {
+                            bool compInverted = (netComp.m_Flags.m_General & CompositionFlags.General.Invert) != 0;
+                            bool sideFlagRight = compInverted ? !actualRoadRight : actualRoadRight;
+                            var sideFlags = sideFlagRight ? netComp.m_Flags.m_Right : netComp.m_Flags.m_Left;
+                            if ((sideFlags & (CompositionFlags.Side.Sidewalk | CompositionFlags.Side.WideSidewalk)) == 0)
+                                return false;
                             hasPavedSidewalk = true;
                         }
                     }
                     else
                     {
+                        bool compInverted = (netComp.m_Flags.m_General & CompositionFlags.General.Invert) != 0;
+                        bool sideFlagRight = compInverted ? !actualRoadRight : actualRoadRight;
+                        var sideFlags = sideFlagRight ? netComp.m_Flags.m_Right : netComp.m_Flags.m_Left;
+                        if ((sideFlags & (CompositionFlags.Side.Sidewalk | CompositionFlags.Side.WideSidewalk)) == 0)
+                            return false;
                         hasPavedSidewalk = true;
                     }
                 }
@@ -2017,6 +2098,12 @@ namespace AutoBusLines
 
                 int startDegree = (currentStartNode != Entity.Null && nodeToConnections.TryGetValue(currentStartNode, out var startConns)) ? startConns.Count : 0;
                 int endDegree = (currentEndNode != Entity.Null && nodeToConnections.TryGetValue(currentEndNode, out var endConns)) ? endConns.Count : 0;
+
+                // Also count highway/gravel/other road ConnectedEdges so streets bounded by highways aren't treated as isolated dead-ends
+                if (startDegree <= 1 && currentStartNode != Entity.Null)
+                    startDegree = Math.Max(startDegree, CountConnectedRoadEdges(currentStartNode));
+                if (endDegree <= 1 && currentEndNode != Entity.Null)
+                    endDegree = Math.Max(endDegree, CountConnectedRoadEdges(currentEndNode));
 
                 // Exclude isolated road spans where both ends are dead ends (no network connectivity)
                 if (startDegree <= 1 && endDegree <= 1)
@@ -2777,7 +2864,30 @@ namespace AutoBusLines
             return true;
         }
 
-        public List<PlacedStop> DiscoverExistingBusStops(out Dictionary<Entity, List<PlacedStop>> existingStopsByRoad)
+        private int CountConnectedRoadEdges(Entity node)
+        {
+            if (node == Entity.Null || !EntityManager.Exists(node) || !EntityManager.HasBuffer<Game.Net.ConnectedEdge>(node))
+                return 0;
+
+            var connected = EntityManager.GetBuffer<Game.Net.ConnectedEdge>(node, true);
+            int count = 0;
+            for (int i = 0; i < connected.Length; i++)
+            {
+                Entity edgeEnt = connected[i].m_Edge;
+                if (edgeEnt == Entity.Null ||
+                    !EntityManager.Exists(edgeEnt) ||
+                    EntityManager.HasComponent<Deleted>(edgeEnt) ||
+                    EntityManager.HasComponent<Game.Tools.Temp>(edgeEnt) ||
+                    !EntityManager.HasComponent<Game.Net.Road>(edgeEnt))
+                {
+                    continue;
+                }
+                count++;
+            }
+            return count;
+        }
+
+        public List<PlacedStop> DiscoverExistingBusStops(out Dictionary<Entity, List<PlacedStop>> existingStopsByRoad, bool healErroneousOwner = false)
         {
             existingStopsByRoad = new Dictionary<Entity, List<PlacedStop>>();
             var allExistingStops = new List<PlacedStop>();
@@ -2792,6 +2902,11 @@ namespace AutoBusLines
             for (int i = 0; i < existingStopEntities.Length; i++)
             {
                 var stopEntity = existingStopEntities[i];
+                if (!EntityManager.Exists(stopEntity) ||
+                    EntityManager.HasComponent<Deleted>(stopEntity) ||
+                    EntityManager.HasComponent<Game.Tools.Temp>(stopEntity))
+                    continue;
+
                 var prefabEntity = existingStopPrefabRefs[i].m_Prefab;
 
                 if (EntityManager.HasComponent<Game.Objects.OutsideConnection>(stopEntity) ||
@@ -2835,21 +2950,22 @@ namespace AutoBusLines
                     attachedRoad = EntityManager.GetComponentData<Game.Common.Owner>(stopEntity).m_Owner;
                 }
 
+                float discoveredRoadT = 0.5f;
                 // If attached to a road with a Curve, derive true road travel forward tangent
                 if (attachedRoad != Entity.Null && EntityManager.HasComponent<Curve>(attachedRoad))
                 {
                     var roadCurve = EntityManager.GetComponentData<Curve>(attachedRoad);
-                    float attachedT = 0.5f;
                     if (EntityManager.HasComponent<Attached>(stopEntity))
                     {
-                        attachedT = EntityManager.GetComponentData<Attached>(stopEntity).m_CurvePosition;
+                        discoveredRoadT = EntityManager.GetComponentData<Attached>(stopEntity).m_CurvePosition;
                     }
                     else
                     {
-                        MathUtils.Distance(roadCurve.m_Bezier, stopPos, out attachedT);
+                        MathUtils.Distance(roadCurve.m_Bezier.xz, stopPos.xz, out discoveredRoadT);
                     }
+                    discoveredRoadT = math.clamp(discoveredRoadT, 0f, 1f);
 
-                    float3 roadTangent = MathUtils.Tangent(roadCurve.m_Bezier, attachedT);
+                    float3 roadTangent = MathUtils.Tangent(roadCurve.m_Bezier, discoveredRoadT);
                     float3 roadForward = math.normalizesafe(new float3(roadTangent.x, 0f, roadTangent.z));
 
                     bool isLeftHandTraffic = false;
@@ -2859,25 +2975,32 @@ namespace AutoBusLines
                         isLeftHandTraffic = cityConfig.leftHandTraffic;
                     }
 
-                    float3 roadPosOnCurve = MathUtils.Position(roadCurve.m_Bezier, attachedT);
-                    float3 offset = stopPos - roadPosOnCurve;
-                    float3 rightNorm = new float3(roadForward.z, 0f, -roadForward.x);
-                    bool isOnRightSide = math.dot(offset, rightNorm) >= 0f;
-
-                    // In RHT: right side travels in roadForward, left side travels in -roadForward
-                    // In LHT: left side travels in roadForward, right side travels in -roadForward
-                    if (isLeftHandTraffic)
+                    if (IsOneWayRoad(attachedRoad, out bool oneWayFwd))
                     {
-                        stopForward = isOnRightSide ? -roadForward : roadForward;
+                        stopForward = oneWayFwd ? roadForward : -roadForward;
                     }
                     else
                     {
-                        stopForward = isOnRightSide ? roadForward : -roadForward;
+                        float3 roadPosOnCurve = MathUtils.Position(roadCurve.m_Bezier, discoveredRoadT);
+                        float3 offset = stopPos - roadPosOnCurve;
+                        float3 rightNorm = new float3(roadForward.z, 0f, -roadForward.x);
+                        bool isOnRightSide = math.dot(offset, rightNorm) >= 0f;
+
+                        // In RHT: right side travels in roadForward, left side travels in -roadForward
+                        // In LHT: left side travels in roadForward, right side travels in -roadForward
+                        if (isLeftHandTraffic)
+                        {
+                            stopForward = isOnRightSide ? -roadForward : roadForward;
+                        }
+                        else
+                        {
+                            stopForward = isOnRightSide ? roadForward : -roadForward;
+                        }
                     }
                 }
 
-                // If a roadside stop erroneously has Owner(road), strip it so it becomes interactable immediately
-                if (EntityManager.HasComponent<Game.Common.Owner>(stopEntity))
+                // If a roadside stop erroneously has Owner(road), strip it only during mutating build/placement passes
+                if (healErroneousOwner && EntityManager.HasComponent<Game.Common.Owner>(stopEntity))
                 {
                     var owner = EntityManager.GetComponentData<Game.Common.Owner>(stopEntity).m_Owner;
                     if (owner != Entity.Null && EntityManager.HasComponent<Game.Net.Edge>(owner))
@@ -2913,6 +3036,8 @@ namespace AutoBusLines
                     Forward = stopForward,
                     RoadEntity = attachedRoad,
                     HubEntity = nearestHub,
+                    RoadT = discoveredRoadT,
+                    PrefabEntity = prefabEntity,
                     IsPreExisting = true,
                     IsStationBay = false
                 };
@@ -2962,6 +3087,7 @@ namespace AutoBusLines
                 {
                     Position = reusedStop.Position,
                     Forward = reusedStop.Forward,
+                    RoadEntity = reusedStop.RoadEntity,
                     CorridorIndex = span.CorridorIndex,
                     SpanId = span.SpanId
                 });
@@ -3062,34 +3188,17 @@ namespace AutoBusLines
                     continue;
 
                 float3 forwardTan = (math.lengthsq(span.CorridorForwardTangent) > 0.001f) ? span.CorridorForwardTangent : roadTan;
-
-                bool isAlreadyServed = false;
-                for (int k = 0; k < committedStops.Count; k++)
-                {
-                    float checkDist = (committedStops[k].SpanId == span.SpanId) ? minCollisionSpacing : 25.0f;
-                    if (effectiveSpacing > 250f &&
-                        span.CorridorIndex >= 0 &&
-                        committedStops[k].CorridorIndex == span.CorridorIndex &&
-                        math.dot(forwardTan, committedStops[k].Forward) > 0.3f)
-                    {
-                        checkDist = math.max(checkDist, effectiveSpacing * 0.75f);
-                    }
-                    if (math.distance(roadPos, committedStops[k].Position) < checkDist)
-                    {
-                        isAlreadyServed = true;
-                        break;
-                    }
-                }
-                if (isAlreadyServed)
-                    continue;
-
                 int order = span.SpanOrderInCorridor + i;
+                float3 candidateDir = ComputeStopForwardDirection(span, roadEdge, edgeT, forwardTan, order, out _, out _);
+
+                if (IsTooCloseToCommittedStop(roadPos, candidateDir, span, effectiveSpacing, minCollisionSpacing, committedStops))
+                    continue;
 
                 int globalIndex = (allGlobalStops != null) ? allGlobalStops.Count : totalStopsPlaced;
                 if (TryPlaceAlternatingKerbStop(span, roadEdge, edgeT, roadPos, forwardTan,
                                                 order,
                                                 committedStops, candidatePrefabs, ref rng,
-                                                minCollisionSpacing, planOnly, globalIndex,
+                                                minCollisionSpacing, effectiveSpacing, planOnly, globalIndex,
                                                 out PlacedStop placedStop, placementCounts))
                 {
                     allGlobalStops?.Add(placedStop);
@@ -3105,6 +3214,11 @@ namespace AutoBusLines
             StopDensityMode densityMode,
             int targetSpacing)
         {
+            if (_depotFinder == null) _depotFinder = World.GetOrCreateSystemManaged<DepotFinderSystem>();
+            if (_roadScanner == null) _roadScanner = World.GetOrCreateSystemManaged<RoadNetworkScanner>();
+            _depotFinder?.ScanNow();
+            _roadScanner?.ScanNow();
+
             string districtName = ModLocalization.Status("AllCity", "All City");
             if (districtFilter != Entity.Null && EntityManager.Exists(districtFilter))
             {
@@ -3143,21 +3257,21 @@ namespace AutoBusLines
                 }
             }
 
-            // Calculate effective spacing based on density
-            float effectiveSpacing = targetSpacing > 0 ? (float)targetSpacing : 200f;
+            // Calculate effective spacing based on density (matching Setting presets)
+            float effectiveSpacing = targetSpacing > 0 ? math.clamp(targetSpacing, 60, 1000) : 200f;
             switch (densityMode)
             {
                 case StopDensityMode.Ultra:
-                    effectiveSpacing = 130f;
+                    effectiveSpacing = 75f;
                     break;
                 case StopDensityMode.Dense:
-                    effectiveSpacing = 170f;
+                    effectiveSpacing = 120f;
                     break;
                 case StopDensityMode.Balanced:
-                    effectiveSpacing = 220f;
+                    effectiveSpacing = 200f;
                     break;
                 case StopDensityMode.Low:
-                    effectiveSpacing = 320f;
+                    effectiveSpacing = 350f;
                     break;
                 case StopDensityMode.Custom:
                     effectiveSpacing = math.clamp(targetSpacing, 60, 1000);
@@ -3184,7 +3298,7 @@ namespace AutoBusLines
 
             log.Info($"[PlaceStopsOnly] Target District: '{districtName}', Matching Spans: {blockSpans.Count}, Effective Spacing: {effectiveSpacing:F0}m, Model: '{stopModel}'");
 
-            var allExistingStops = DiscoverExistingBusStops(out var existingStopsByRoad);
+            var allExistingStops = DiscoverExistingBusStops(out var existingStopsByRoad, healErroneousOwner: true);
             var committedStops = new List<CommittedStopInfo>();
 
             for (int e = 0; e < allExistingStops.Count; e++)
@@ -3193,6 +3307,7 @@ namespace AutoBusLines
                 {
                     Position = allExistingStops[e].Position,
                     Forward = allExistingStops[e].Forward,
+                    RoadEntity = allExistingStops[e].RoadEntity,
                     CorridorIndex = allExistingStops[e].CorridorIndex,
                     SpanId = -1
                 });
@@ -3205,11 +3320,10 @@ namespace AutoBusLines
                     exclusionPositions.Add(_depotFinder.AllHubs[h].Position);
             }
 
-            bool excludeDeadEnds = Mod.setting != null ? Mod.setting.ExcludeDeadEnds : true;
+            bool excludeDeadEnds = Mod.setting != null && Mod.setting.ExcludeDeadEnds;
             float deadEndThreshold = Mod.setting != null ? (float)Mod.setting.DeadEndDistanceThreshold : 300f;
             float minSpanLength = math.max(45.0f, effectiveSpacing * 0.25f);
-            uint seed = (uint)Math.Max(1, Math.Abs(Environment.TickCount));
-            if (seed == 0) seed = 185392u;
+            uint seed = unchecked((uint)Environment.TickCount) | 1u;
             var rng = new Unity.Mathematics.Random(seed);
 
             int totalStopsPlaced = 0;
@@ -3244,11 +3358,12 @@ namespace AutoBusLines
                     if (isNearHub)
                         continue;
 
+                    float placeOnlyMinCollision = math.clamp(effectiveSpacing * 0.40f, 45f, 160f);
                     PlaceStopsForSpan(
                         span,
                         effectiveSpacing,
                         touchesBridge: false,
-                        minCollisionSpacing: 50.0f,
+                        minCollisionSpacing: placeOnlyMinCollision,
                         planOnly: false,
                         exclusionPositions,
                         existingStopsByRoad,
@@ -3293,9 +3408,26 @@ namespace AutoBusLines
                     districtName = ModLocalization.Status("DistrictFallback", "District {0}", districtFilter.Index);
             }
 
+            var plannedStopEntities = new HashSet<Entity>();
+            if (_activePlan != null)
+            {
+                for (int r = 0; r < _activePlan.Count; r++)
+                {
+                    var route = _activePlan[r];
+                    if (route?.Stops == null) continue;
+                    for (int s = 0; s < route.Stops.Count; s++)
+                    {
+                        var st = route.Stops[s];
+                        if (st != null && st.InternalStop.StopEntity != Entity.Null)
+                            plannedStopEntities.Add(st.InternalStop.StopEntity);
+                    }
+                }
+            }
+
             var stopQuery = GetEntityQuery(
                 ComponentType.ReadOnly<Game.Routes.TransportStop>(),
-                ComponentType.Exclude<Deleted>()
+                ComponentType.Exclude<Deleted>(),
+                ComponentType.Exclude<Game.Tools.Temp>()
             );
 
             int deletedCount = 0;
@@ -3305,7 +3437,10 @@ namespace AutoBusLines
                 for (int i = 0; i < stops.Length; i++)
                 {
                     var stopEntity = stops[i];
-                    if (!EntityManager.Exists(stopEntity) || EntityManager.HasComponent<Deleted>(stopEntity))
+                    if (!EntityManager.Exists(stopEntity) ||
+                        EntityManager.HasComponent<Deleted>(stopEntity) ||
+                        EntityManager.HasComponent<Game.Tools.Temp>(stopEntity) ||
+                        plannedStopEntities.Contains(stopEntity))
                         continue;
 
                     // Only delete roadside passenger bus stops; never touch tram/train/taxi/ship/air stops
@@ -3405,8 +3540,10 @@ namespace AutoBusLines
                         }
                     }
 
-                    EntityManager.AddComponentData(stopEntity, default(Deleted));
-                    EntityManager.AddComponentData(stopEntity, default(Updated));
+                    if (!EntityManager.HasComponent<Deleted>(stopEntity))
+                        EntityManager.AddComponentData(stopEntity, default(Deleted));
+                    if (!EntityManager.HasComponent<Updated>(stopEntity))
+                        EntityManager.AddComponentData(stopEntity, default(Updated));
                     deletedCount++;
                 }
             }

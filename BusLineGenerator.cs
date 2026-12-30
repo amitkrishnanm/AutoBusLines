@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Reflection;
 using Colossal.Logging;
 using Colossal.Mathematics;
 using Game;
@@ -34,6 +35,86 @@ namespace AutoBusLines
 
         public int TargetDistrictId { get; set; } = 0;
         private readonly Dictionary<Entity, float4> _districtBoundsCache = new Dictionary<Entity, float4>();
+
+        private void EnsureTrafficSettingsCompatInit()
+        {
+            if (_tsCompatChecked)
+                return;
+            _tsCompatChecked = true;
+
+            try
+            {
+                var assemblies = AppDomain.CurrentDomain.GetAssemblies();
+                Type pendingType = null;
+                Type refreshType = null;
+                for (int i = 0; i < assemblies.Length; i++)
+                {
+                    var asm = assemblies[i];
+                    if (_tsApplySystemType == null)
+                        _tsApplySystemType = asm.GetType("TrafficSettings.Core.TrafficSettingsApplySystem", throwOnError: false);
+                    if (pendingType == null)
+                        pendingType = asm.GetType("TrafficSettings.Core.TrafficSettingsPendingEvaluation", throwOnError: false);
+                    if (refreshType == null)
+                        refreshType = asm.GetType("TrafficSettings.Core.TrafficSettingsNeedsRefresh", throwOnError: false);
+                }
+
+                if (_tsApplySystemType != null)
+                {
+                    _tsHasPendingProp = _tsApplySystemType.GetProperty("HasPendingOrActiveWork", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                }
+
+                if (pendingType != null)
+                {
+                    _tsPendingEvalQuery = GetEntityQuery(new EntityQueryDesc
+                    {
+                        All = new[] { ComponentType.ReadOnly(pendingType) },
+                        None = new[] { ComponentType.ReadOnly<Deleted>(), ComponentType.ReadOnly<Temp>() }
+                    });
+                    _hasTsPendingEvalQuery = true;
+                }
+
+                if (refreshType != null)
+                {
+                    _tsNeedsRefreshQuery = GetEntityQuery(new EntityQueryDesc
+                    {
+                        All = new[] { ComponentType.ReadOnly(refreshType) },
+                        None = new[] { ComponentType.ReadOnly<Deleted>(), ComponentType.ReadOnly<Temp>() }
+                    });
+                    _hasTsNeedsRefreshQuery = true;
+                }
+            }
+            catch
+            {
+                _tsApplySystemType = null;
+                _tsHasPendingProp = null;
+                _hasTsPendingEvalQuery = false;
+                _hasTsNeedsRefreshQuery = false;
+            }
+        }
+
+        private bool IsTrafficSettingsBusy()
+        {
+            EnsureTrafficSettingsCompatInit();
+            try
+            {
+                if (_hasTsPendingEvalQuery && !_tsPendingEvalQuery.IsEmptyIgnoreFilter)
+                    return true;
+                if (_hasTsNeedsRefreshQuery && !_tsNeedsRefreshQuery.IsEmptyIgnoreFilter)
+                    return true;
+                if (_tsApplySystemType != null && _tsHasPendingProp != null)
+                {
+                    var applySys = World.GetExistingSystemManaged(_tsApplySystemType);
+                    if (applySys != null && (bool)_tsHasPendingProp.GetValue(applySys))
+                        return true;
+                }
+            }
+            catch
+            {
+                return false;
+            }
+
+            return false;
+        }
 
         public Entity FindDistrictEntity(int districtId)
         {
@@ -280,6 +361,16 @@ namespace AutoBusLines
         private int _settlingWaitCounter = 0;
         private int _settlingPass = 0;
         private int _settlingPendingWaitPasses = 0;
+        private int _settlingTrafficWaitPasses = 0;
+        private int _trafficSettlingHoldFrames = 0;
+
+        private bool _tsCompatChecked = false;
+        private Type _tsApplySystemType = null;
+        private PropertyInfo _tsHasPendingProp = null;
+        private EntityQuery _tsPendingEvalQuery;
+        private bool _hasTsPendingEvalQuery = false;
+        private EntityQuery _tsNeedsRefreshQuery;
+        private bool _hasTsNeedsRefreshQuery = false;
         private Entity _cachedBusLinePrefabEntity = Entity.Null;
         private RouteData _cachedBusLineRouteData;
         private int _totalStopsPlaced = 0;
@@ -326,6 +417,7 @@ namespace AutoBusLines
         {
             public float3 Position;
             public float3 Forward;
+            public Entity RoadEntity;
             public int CorridorIndex;
             public int SpanId;
         }
@@ -518,7 +610,11 @@ namespace AutoBusLines
             _planningSession = null;
             _waitFrameCounter = 0;
             _currentTourIndex = 0;
+            _createdLineCount = 0;
+            _totalStopsPlaced = 0;
+            _totalStopsActive = 0;
             _activePlan = null;
+            _activePlanSelectedStopModel = null;
             _currentPlanSeed = 0;
             _plannedTours.Clear();
             _plannedTourColors?.Clear();
@@ -527,6 +623,8 @@ namespace AutoBusLines
             _settlingWaitCounter = 0;
             _settlingPass = 0;
             _settlingPendingWaitPasses = 0;
+            _settlingTrafficWaitPasses = 0;
+            _trafficSettlingHoldFrames = 0;
             _pendingVirtualStops.Clear();
             _virtualToRealEntityMap.Clear();
             _currentVirtualStopIndex = 0;
@@ -541,6 +639,12 @@ namespace AutoBusLines
 
         public void RequestGeneration()
         {
+            if (Mod.setting != null && Mod.setting.EnablePlanMode)
+            {
+                RequestPlan(0);
+                return;
+            }
+
             // Wipe previously generated bus lines and roadside stops so new settings/density apply cleanly
             DeleteAllBusLinesAndStops();
 
@@ -549,12 +653,17 @@ namespace AutoBusLines
             _generationStage = GenerationStage.WaitingForCleanup;
             _waitFrameCounter = 0;
             _currentTourIndex = 0;
+            _createdLineCount = 0;
+            _totalStopsPlaced = 0;
+            _totalStopsActive = 0;
             _plannedTours.Clear();
             _createdRouteEntities.Clear();
             _pendingVehicleModelRoutes.Clear();
             _settlingWaitCounter = 0;
             _settlingPass = 0;
             _settlingPendingWaitPasses = 0;
+            _settlingTrafficWaitPasses = 0;
+            _trafficSettlingHoldFrames = 0;
             _depotFinder?.Reset();
             _roadScanner?.Reset();
             _roadAssigner?.Reset();
@@ -795,9 +904,16 @@ namespace AutoBusLines
                     }
                 }
 
+                int createdStopsCount = 0;
+                foreach (var kv in _virtualToRealEntityMap)
+                {
+                    if (kv.Value != Entity.Null)
+                        createdStopsCount++;
+                }
+
                 _plannedTours = toursToBuild;
-                _totalStopsPlaced = _totalVirtualStopsToCreate;
-                _totalStopsActive = _totalVirtualStopsToCreate;
+                _totalStopsPlaced = createdStopsCount;
+                _totalStopsActive = createdStopsCount;
                 _pendingVirtualStops.Clear();
                 _virtualToRealEntityMap.Clear();
                 _activePlan = null;
@@ -813,16 +929,31 @@ namespace AutoBusLines
             if (_generationStage == GenerationStage.WaitingForStopIndexing)
             {
                 _waitFrameCounter++;
-                float indexProgress = 0.60f + 0.10f * math.clamp(_waitFrameCounter / (float)INDEXING_DELAY_FRAMES, 0f, 1f);
-                AutoBusLinesUISystem.Instance?.SetBuildProgress(indexProgress, "building", ModLocalization.Status("Indexing", "Indexing bus stops and road geometry..."));
+                bool tsBusy = IsTrafficSettingsBusy();
+                if (tsBusy)
+                    _trafficSettlingHoldFrames = 5;
+                else if (_trafficSettlingHoldFrames > 0)
+                    _trafficSettlingHoldFrames--;
 
-                if (_waitFrameCounter >= INDEXING_DELAY_FRAMES)
+                bool waitForTs = (tsBusy || _trafficSettlingHoldFrames > 0) && _waitFrameCounter < 600;
+                float indexProgress = waitForTs
+                    ? 0.65f + 0.05f * math.clamp(_waitFrameCounter / 180f, 0f, 1f)
+                    : 0.60f + 0.10f * math.clamp(_waitFrameCounter / (float)INDEXING_DELAY_FRAMES, 0f, 1f);
+                AutoBusLinesUISystem.Instance?.SetBuildProgress(indexProgress, "building",
+                    waitForTs
+                        ? ModLocalization.Status("WaitingTrafficSettings", "Waiting for intersection lane cleanup to settle...")
+                        : ModLocalization.Status("Indexing", "Indexing bus stops and road geometry..."));
+
+                if (_waitFrameCounter >= INDEXING_DELAY_FRAMES && !waitForTs)
                 {
+                    int totalWaitFrames = _waitFrameCounter;
                     _generationStage = GenerationStage.InstantiatingRoutes;
                     _currentTourIndex = 0;
                     _createdLineCount = 0;
                     _waitFrameCounter = 0;
-                    log.Info($"Stage 2: Bus stop indexing settled across {INDEXING_DELAY_FRAMES} frames. Beginning staged route instantiation...");
+                    _trafficSettlingHoldFrames = 0;
+                    _settlingTrafficWaitPasses = 0;
+                    log.Info($"Stage 2: Bus stop indexing settled across {totalWaitFrames} frames. Beginning staged route instantiation...");
                 }
                 return;
             }
@@ -865,6 +996,7 @@ namespace AutoBusLines
                 _settlingWaitCounter = 0;
                 _settlingPass = 0;
                 _settlingPendingWaitPasses = 0;
+                _settlingTrafficWaitPasses = 0;
                 AutoBusLinesUISystem.Instance?.SetBuildProgress(0.95f, "building", ModLocalization.Status("Verifying", "Verifying route pathfinding and road connections..."));
                 log.Info($"Stage 3 Complete: {_createdLineCount} bus lines created. Transitioning to Stage 4 (Settling & Path Verification) for {_createdRouteEntities.Count} routes...");
                 return;
@@ -880,6 +1012,15 @@ namespace AutoBusLines
                 }
 
                 _settlingWaitCounter = 0;
+
+                if (IsTrafficSettingsBusy() && _settlingTrafficWaitPasses < 40)
+                {
+                    _settlingTrafficWaitPasses++;
+                    if (_settlingTrafficWaitPasses == 1 || _settlingTrafficWaitPasses % 5 == 0)
+                        log.Info($"SettlingRoutes waiting: TrafficSettings2.0 still settling intersections (wait={_settlingTrafficWaitPasses}/40).");
+                    return;
+                }
+                _settlingTrafficWaitPasses = 0;
 
                 int pendingSegments = 0;
                 int confirmedBrokenSegments = 0;
@@ -1007,8 +1148,28 @@ namespace AutoBusLines
                 {
                     for (int i = 0; i < pendingSegmentResetTargets.Count; i++)
                     {
-                        routesWithBrokenSegments.Add(pendingSegmentResetTargets[i].Route);
-                        brokenSegmentsToReset.Add(pendingSegmentResetTargets[i].Segment);
+                        Entity stalledRoute = pendingSegmentResetTargets[i].Route;
+                        Entity stalledSeg = pendingSegmentResetTargets[i].Segment;
+                        routesWithBrokenSegments.Add(stalledRoute);
+                        brokenSegmentsToReset.Add(stalledSeg);
+
+                        if (EntityManager.HasBuffer<RouteWaypoint>(stalledRoute) &&
+                            EntityManager.HasBuffer<RouteSegment>(stalledRoute))
+                        {
+                            var wpBuf = EntityManager.GetBuffer<RouteWaypoint>(stalledRoute);
+                            var segBuf = EntityManager.GetBuffer<RouteSegment>(stalledRoute);
+                            for (int s = 0; s < segBuf.Length; s++)
+                            {
+                                if (segBuf[s].m_Segment == stalledSeg && wpBuf.Length > 0)
+                                {
+                                    int wpIndexA = s % wpBuf.Length;
+                                    int wpIndexB = (s + 1) % wpBuf.Length;
+                                    ProcessBrokenEndpointWaypoint(wpBuf[wpIndexA].m_Waypoint, allowNudge, stopsToNudge, curbsideWaypointsToNudge);
+                                    ProcessBrokenEndpointWaypoint(wpBuf[wpIndexB].m_Waypoint, allowNudge, stopsToNudge, curbsideWaypointsToNudge);
+                                    break;
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -1273,10 +1434,10 @@ namespace AutoBusLines
             state.MaxStopsPerLine = maxStopsPerLine;
             state.MaxRouteLength = maxRouteLength;
             state.TargetSpacing = targetSpacing;
-            state.MinCollisionSpacing = math.clamp(targetSpacing * 0.40f, 35f, 120f);
+            state.MinCollisionSpacing = math.clamp(targetSpacing * 0.40f, 45f, 160f);
             state.MinSpanLength = math.clamp(targetSpacing * 0.20f, 20f, 35f);
-            state.ExcludeDeadEnds = Mod.setting != null ? Mod.setting.ExcludeDeadEnds : true;
-            state.DeadEndThreshold = Mod.setting != null ? (float)Mod.setting.DeadEndDistanceThreshold : 500f;
+            state.ExcludeDeadEnds = Mod.setting != null ? Mod.setting.ExcludeDeadEnds : false;
+            state.DeadEndThreshold = Mod.setting != null ? (float)Mod.setting.DeadEndDistanceThreshold : 300f;
 
             var allCorridors = BuildCorridors();
             allCorridors.Sort((a, b) => b.TotalLength.CompareTo(a.TotalLength));
@@ -1302,6 +1463,7 @@ namespace AutoBusLines
                 {
                     Position = allExistingStops[e].Position,
                     Forward = allExistingStops[e].Forward,
+                    RoadEntity = allExistingStops[e].RoadEntity,
                     CorridorIndex = allExistingStops[e].CorridorIndex,
                     SpanId = -1
                 });
@@ -1414,7 +1576,16 @@ namespace AutoBusLines
                         ref state.Rng,
                         ref state.TotalStopsPlaced,
                         ref state.ExistingStopsReused,
-                        state.AllGlobalStops);
+                        state.AllGlobalStops,
+                        onNewStopPlaced: (edgeEntity, placedStop) =>
+                        {
+                            if (!state.ExistingStopsByRoad.TryGetValue(edgeEntity, out var list))
+                            {
+                                list = new List<PlacedStop>();
+                                state.ExistingStopsByRoad[edgeEntity] = list;
+                            }
+                            list.Add(placedStop);
+                        });
                 }
 
             CheckFrameBudget:

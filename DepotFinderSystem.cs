@@ -251,19 +251,28 @@ namespace AutoBusLines
                 if (stopData.m_TransportType != TransportType.Bus || !stopData.m_PassengerTransport)
                     continue;
 
-                // Check if this stop has an Owner pointing to a Station or Depot
+                // Check if this stop has an Owner pointing to a Station or Depot (walk up to 4 hops)
                 Entity ownerEntity = Entity.Null;
-                if (EntityManager.HasComponent<Owner>(stopEntity))
+                Entity curEntity = stopEntity;
+                for (int hop = 0; hop < 4 && curEntity != Entity.Null && EntityManager.Exists(curEntity); hop++)
                 {
-                    ownerEntity = EntityManager.GetComponentData<Owner>(stopEntity).m_Owner;
-                }
-                else if (EntityManager.HasComponent<Attached>(stopEntity))
-                {
-                    var parent = EntityManager.GetComponentData<Attached>(stopEntity).m_Parent;
-                    if (parent != Entity.Null && EntityManager.HasComponent<Owner>(parent))
+                    Entity nextOwner = Entity.Null;
+                    if (EntityManager.HasComponent<Owner>(curEntity))
                     {
-                        ownerEntity = EntityManager.GetComponentData<Owner>(parent).m_Owner;
+                        nextOwner = EntityManager.GetComponentData<Owner>(curEntity).m_Owner;
                     }
+                    else if (EntityManager.HasComponent<Attached>(curEntity))
+                    {
+                        nextOwner = EntityManager.GetComponentData<Attached>(curEntity).m_Parent;
+                    }
+                    if (nextOwner == Entity.Null || nextOwner == curEntity)
+                        break;
+                    if (candidateStationSet.Contains(nextOwner) || busDepotsSet.Contains(nextOwner))
+                    {
+                        ownerEntity = nextOwner;
+                        break;
+                    }
+                    curEntity = nextOwner;
                 }
 
                 if (ownerEntity != Entity.Null && candidateStationSet.Contains(ownerEntity))
@@ -299,7 +308,11 @@ namespace AutoBusLines
                     for (int sub = 0; sub < subObjects.Length; sub++)
                     {
                         var subEntity = subObjects[sub].m_SubObject;
-                        if (EntityManager.HasComponent<Game.Routes.TransportStop>(subEntity) &&
+                        if (subEntity != Entity.Null &&
+                            EntityManager.Exists(subEntity) &&
+                            !EntityManager.HasComponent<Deleted>(subEntity) &&
+                            !EntityManager.HasComponent<Temp>(subEntity) &&
+                            EntityManager.HasComponent<Game.Routes.TransportStop>(subEntity) &&
                             EntityManager.HasComponent<PrefabRef>(subEntity))
                         {
                             var prefab = EntityManager.GetComponentData<PrefabRef>(subEntity).m_Prefab;
@@ -344,7 +357,11 @@ namespace AutoBusLines
                             for (int nso = 0; nso < netSubObjects.Length; nso++)
                             {
                                 var subEntity = netSubObjects[nso].m_SubObject;
-                                if (EntityManager.HasComponent<Game.Routes.TransportStop>(subEntity) &&
+                                if (subEntity != Entity.Null &&
+                                    EntityManager.Exists(subEntity) &&
+                                    !EntityManager.HasComponent<Deleted>(subEntity) &&
+                                    !EntityManager.HasComponent<Temp>(subEntity) &&
+                                    EntityManager.HasComponent<Game.Routes.TransportStop>(subEntity) &&
                                     EntityManager.HasComponent<PrefabRef>(subEntity))
                                 {
                                     var prefab = EntityManager.GetComponentData<PrefabRef>(subEntity).m_Prefab;

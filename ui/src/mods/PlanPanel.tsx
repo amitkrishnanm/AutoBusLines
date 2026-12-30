@@ -92,7 +92,8 @@ const buildProgressBinding = bindValue<number>("autoBusLines", "buildProgress", 
 // Settings bindings
 const enablePlanModeBinding = bindValue<boolean>("autoBusLines", "enablePlanMode", true);
 const connectTransitHubsBinding = bindValue<boolean>("autoBusLines", "connectTransitHubs", false);
-const excludeDeadEndsBinding = bindValue<boolean>("autoBusLines", "excludeDeadEnds", true);
+const excludeDeadEndsBinding = bindValue<boolean>("autoBusLines", "excludeDeadEnds", false);
+const preserveBikeLanesBinding = bindValue<boolean>("autoBusLines", "preserveBikeLanesAtBusStops", false);
 const deadEndThresholdBinding = bindValue<number>("autoBusLines", "deadEndDistanceThreshold", 300);
 const minStopsBinding = bindValue<number>("autoBusLines", "minStopsPerLine", 6);
 const maxStopsBinding = bindValue<number>("autoBusLines", "maxStopsPerLine", 18);
@@ -222,9 +223,15 @@ const SliderInput: React.FC<SliderInputProps> = ({
         }
     }, [value, isFocused, multiplier]);
 
+    const dragCleanupRef = useRef<(() => void) | null>(null);
+    useEffect(() => () => {
+        dragCleanupRef.current?.();
+    }, []);
+
     const percentage = Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100));
 
     const handleTrackMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+        dragCleanupRef.current?.();
         const track = e.currentTarget.getBoundingClientRect();
         const updateFromPos = (clientX: number) => {
             const ratio = Math.max(0, Math.min(1, (clientX - track.left) / track.width));
@@ -240,11 +247,17 @@ const SliderInput: React.FC<SliderInputProps> = ({
             updateFromPos(ev.clientX);
         };
 
-        const onMouseUp = () => {
+        const cleanup = () => {
             window.removeEventListener("mousemove", onMouseMove);
             window.removeEventListener("mouseup", onMouseUp);
+            dragCleanupRef.current = null;
         };
 
+        const onMouseUp = () => {
+            cleanup();
+        };
+
+        dragCleanupRef.current = cleanup;
         window.addEventListener("mousemove", onMouseMove);
         window.addEventListener("mouseup", onMouseUp);
     };
@@ -447,6 +460,7 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
     const networkStatsJson = useValue(networkStatsJsonBinding);
     const diagnosticsJson = useValue(diagnosticsJsonBinding);
     const highlightDiag = useValue(highlightDiagBinding);
+    const preserveBikeLanes = useValue(preserveBikeLanesBinding);
 
     // District & Stops-only values
     const districtsListJson = useValue(districtsListBinding);
@@ -614,8 +628,7 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
     };
 
     const selectAllPrefabs = () => {
-        const allNames = prefabOptions.map(o => o.name);
-        trigger("autoBusLines", "setStopPrefab", allNames.join(","));
+        trigger("autoBusLines", "setStopPrefab", "All");
     };
 
     const selectBusStopKind = (wantShelter: boolean) => {
@@ -701,6 +714,11 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
 
     const densityModes = ["Balanced", "Dense", "Ultra", "Low", "Custom"];
 
+    const panelDragCleanupRef = useRef<(() => void) | null>(null);
+    useEffect(() => () => {
+        panelDragCleanupRef.current?.();
+    }, []);
+
     // Dragging logic
     const handleHeaderMouseDown = (e: React.MouseEvent) => {
         if (e.button !== 0) return;
@@ -708,6 +726,7 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
         if (target.closest('button')) return;
 
         e.preventDefault();
+        panelDragCleanupRef.current?.();
         const startX = e.clientX;
         const startY = e.clientY;
         const initialX = position.x;
@@ -722,11 +741,17 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
             });
         };
 
-        const handleMouseUp = () => {
+        const cleanup = () => {
             window.removeEventListener("mousemove", handleMouseMove);
             window.removeEventListener("mouseup", handleMouseUp);
+            panelDragCleanupRef.current = null;
         };
 
+        const handleMouseUp = () => {
+            cleanup();
+        };
+
+        panelDragCleanupRef.current = cleanup;
         window.addEventListener("mousemove", handleMouseMove);
         window.addEventListener("mouseup", handleMouseUp);
     };
@@ -1358,7 +1383,7 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                         <div className={styles.settingInfo}>
                             <span className={styles.settingTitle}>{t("Settings.MinStops", "Minimum Stops Per Line")}</span>
                             <span className={styles.settingDesc}>
-                                {t("Settings.MinStops.Desc", "Minimum stops required to form a valid bus transit loop (2–30).")}
+                                {t("Settings.MinStops.Desc", "Minimum stops required to form a valid bus transit loop (3–30).")}
                             </span>
                         </div>
                         <div className={styles.settingControl}>
@@ -1596,6 +1621,21 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                         </div>
                         {renderPrefabGrid()}
                     </div>
+
+                    <div className={styles.settingsRow}>
+                        <div className={styles.settingInfo}>
+                            <span className={styles.settingTitle}>{t("Settings.PreserveBikeLanes.Title", "Preserve Bike Lanes at Bus Stops")}</span>
+                            <span className={styles.settingDesc}>
+                                {t("Settings.PreserveBikeLanes.Desc", "Keep dedicated bike lanes continuous along bus stops instead of merging them into car lanes (omits recessed bus bays on bike-lane streets).")}
+                            </span>
+                        </div>
+                        <div className={styles.settingControl}>
+                            <ToggleSwitch
+                                checked={preserveBikeLanes}
+                                onChange={(checked) => trigger("autoBusLines", "setPreserveBikeLanesAtBusStops", checked)}
+                            />
+                        </div>
+                    </div>
                 </div>
 
                 {/* Diagnostics & Automation */}
@@ -1694,13 +1734,6 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                             </button>
                         </div>
                     </div>
-
-                    {customizationStatus && (
-                        <div className={styles.successBanner}>
-                            <Icon src="Media/Glyphs/Checkmark.svg" className={styles.maintBtnIcon} tinted={true} />
-                            <span>{customizationStatus}</span>
-                        </div>
-                    )}
                 </div>
 
                 <div style={{ textAlign: "center", padding: "6rem 0 2rem 0", color: "#64748b", fontSize: "10.5rem" }}>
@@ -1974,7 +2007,7 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                             type="button"
                             className={styles.buildBtn}
                             onClick={handleBuildSelected}
-                            disabled={enabledRouteCount === 0 || planStatus === "planning" || planStatus === "building"}
+                            disabled={enabledRouteCount === 0 || enabledStopCount === 0 || planStatus === "planning" || planStatus === "building"}
                         >
                             {planStatus === "building" ? t("Action.Building", "Building...") : planStatus === "planning" ? t("Action.Planning", "Planning...") : t("Action.BuildSelected", "Build Selected ({0})", enabledRouteCount)}
                         </button>

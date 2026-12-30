@@ -276,7 +276,7 @@ namespace AutoBusLines
             int vehicleCount = 0;
 
             // 1. Identify all bus line entities (TransportLine with Bus transport type)
-            var lineQuery = GetEntityQuery(ComponentType.ReadOnly<Game.Routes.TransportLine>(), ComponentType.Exclude<Deleted>());
+            var lineQuery = GetEntityQuery(ComponentType.ReadOnly<Game.Routes.TransportLine>(), ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>());
             using (var lines = lineQuery.ToEntityArray(Allocator.Temp))
             {
                 var busLines = new List<Entity>();
@@ -330,8 +330,10 @@ namespace AutoBusLines
                         var tLine = EntityManager.GetComponentData<Game.Routes.TransportLine>(lineEntity);
                         if (tLine.m_VehicleRequest != Entity.Null && EntityManager.Exists(tLine.m_VehicleRequest) && !EntityManager.HasComponent<Deleted>(tLine.m_VehicleRequest))
                         {
-                            EntityManager.AddComponentData(tLine.m_VehicleRequest, default(Deleted));
-                            EntityManager.AddComponentData(tLine.m_VehicleRequest, default(Updated));
+                            if (!EntityManager.HasComponent<Deleted>(tLine.m_VehicleRequest))
+                                EntityManager.AddComponentData(tLine.m_VehicleRequest, default(Deleted));
+                            if (!EntityManager.HasComponent<Updated>(tLine.m_VehicleRequest))
+                                EntityManager.AddComponentData(tLine.m_VehicleRequest, default(Updated));
                         }
                     }
 
@@ -345,14 +347,15 @@ namespace AutoBusLines
                             if (req != Entity.Null && EntityManager.Exists(req) && !EntityManager.HasComponent<Deleted>(req))
                             {
                                 EntityManager.AddComponentData(req, default(Deleted));
-                                EntityManager.AddComponentData(req, default(Updated));
+                                if (!EntityManager.HasComponent<Updated>(req))
+                                    EntityManager.AddComponentData(req, default(Updated));
                             }
                         }
                     }
                 }
 
                 // Global query for any vehicles whose CurrentRoute references one of our bus lines
-                var vehicleQuery = GetEntityQuery(ComponentType.ReadOnly<CurrentRoute>(), ComponentType.Exclude<Deleted>());
+                var vehicleQuery = GetEntityQuery(ComponentType.ReadOnly<CurrentRoute>(), ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>());
                 using (var worldVehicles = vehicleQuery.ToEntityArray(Allocator.Temp))
                 {
                     for (int v = 0; v < worldVehicles.Length; v++)
@@ -376,14 +379,24 @@ namespace AutoBusLines
 
                     if (EntityManager.HasBuffer<LayoutElement>(veh))
                     {
-                        var layout = EntityManager.GetBuffer<LayoutElement>(veh);
-                        for (int l = 0; l < layout.Length; l++)
+                        // Tagging a part Deleted/Updated is a structural change and LayoutElement includes veh itself,
+                        // so snapshot the buffer to a plain array before mutating any entity.
+                        Entity[] parts;
                         {
-                            var part = layout[l].m_Vehicle;
+                            var layout = EntityManager.GetBuffer<LayoutElement>(veh);
+                            parts = new Entity[layout.Length];
+                            for (int l = 0; l < layout.Length; l++)
+                                parts[l] = layout[l].m_Vehicle;
+                        }
+
+                        for (int l = 0; l < parts.Length; l++)
+                        {
+                            var part = parts[l];
                             if (part != Entity.Null && EntityManager.Exists(part) && !EntityManager.HasComponent<Deleted>(part))
                             {
                                 EntityManager.AddComponentData(part, default(Deleted));
-                                EntityManager.AddComponentData(part, default(Updated));
+                                if (!EntityManager.HasComponent<Updated>(part))
+                                    EntityManager.AddComponentData(part, default(Updated));
                             }
                         }
                     }
@@ -391,7 +404,8 @@ namespace AutoBusLines
                     if (!EntityManager.HasComponent<Deleted>(veh))
                     {
                         EntityManager.AddComponentData(veh, default(Deleted));
-                        EntityManager.AddComponentData(veh, default(Updated));
+                        if (!EntityManager.HasComponent<Updated>(veh))
+                            EntityManager.AddComponentData(veh, default(Updated));
                     }
                     vehicleCount++;
                 }
@@ -426,10 +440,10 @@ namespace AutoBusLines
                                     var connectedStop = EntityManager.GetComponentData<Game.Routes.Connected>(wpEntity).m_Connected;
                                     if (connectedStop != Entity.Null && EntityManager.Exists(connectedStop))
                                     {
-                                        // Remove BoardingVehicle on connected stop to avoid dangling vehicle references
+                                        // Clear BoardingVehicle data on connected stop without removing the component (preserves station bays)
                                         if (EntityManager.HasComponent<BoardingVehicle>(connectedStop))
                                         {
-                                            EntityManager.RemoveComponent<BoardingVehicle>(connectedStop);
+                                            EntityManager.SetComponentData(connectedStop, default(BoardingVehicle));
                                         }
 
                                         if (EntityManager.HasBuffer<ConnectedRoute>(connectedStop))
@@ -447,7 +461,8 @@ namespace AutoBusLines
                                 }
 
                                 EntityManager.AddComponentData(wpEntity, default(Deleted));
-                                EntityManager.AddComponentData(wpEntity, default(Updated));
+                                if (!EntityManager.HasComponent<Updated>(wpEntity))
+                                    EntityManager.AddComponentData(wpEntity, default(Updated));
                                 waypointCount++;
                             }
                         }
@@ -470,14 +485,16 @@ namespace AutoBusLines
                             if (EntityManager.Exists(segEntity) && !EntityManager.HasComponent<Deleted>(segEntity))
                             {
                                 EntityManager.AddComponentData(segEntity, default(Deleted));
-                                EntityManager.AddComponentData(segEntity, default(Updated));
+                                if (!EntityManager.HasComponent<Updated>(segEntity))
+                                    EntityManager.AddComponentData(segEntity, default(Updated));
                                 segmentCount++;
                             }
                         }
                     }
 
                     EntityManager.AddComponentData(lineEntity, default(Deleted));
-                    EntityManager.AddComponentData(lineEntity, default(Updated));
+                    if (!EntityManager.HasComponent<Updated>(lineEntity))
+                        EntityManager.AddComponentData(lineEntity, default(Updated));
                     lineCount++;
                 }
             }
@@ -485,7 +502,8 @@ namespace AutoBusLines
             // 4. Delete all roadside TransportStop entities (excluding permanent stations/depots)
             var stopQuery = GetEntityQuery(
                 ComponentType.ReadOnly<Game.Routes.TransportStop>(),
-                ComponentType.Exclude<Deleted>()
+                ComponentType.Exclude<Deleted>(),
+                ComponentType.Exclude<Temp>()
             );
             int stopCount = 0;
 
@@ -532,16 +550,19 @@ namespace AutoBusLines
                         if (prefabEntity != Entity.Null && EntityManager.HasComponent<TransportStopData>(prefabEntity))
                         {
                             var stopData = EntityManager.GetComponentData<TransportStopData>(prefabEntity);
-                            if (stopData.m_TransportType == TransportType.Bus)
+                            if (stopData.m_TransportType == TransportType.Bus && stopData.m_PassengerTransport)
                             {
                                 if (EntityManager.HasComponent<BoardingVehicle>(stopEntity))
                                 {
                                     EntityManager.RemoveComponent<BoardingVehicle>(stopEntity);
                                 }
 
-                                EntityManager.AddComponentData(stopEntity, default(Deleted));
-                                EntityManager.AddComponentData(stopEntity, default(Updated));
-                                EntityManager.AddComponentData(stopEntity, default(BatchesUpdated));
+                                if (!EntityManager.HasComponent<Deleted>(stopEntity))
+                                    EntityManager.AddComponentData(stopEntity, default(Deleted));
+                                if (!EntityManager.HasComponent<Updated>(stopEntity))
+                                    EntityManager.AddComponentData(stopEntity, default(Updated));
+                                if (!EntityManager.HasComponent<BatchesUpdated>(stopEntity))
+                                    EntityManager.AddComponentData(stopEntity, default(BatchesUpdated));
 
                                 if (roadOwner != Entity.Null && EntityManager.Exists(roadOwner) && EntityManager.HasComponent<Edge>(roadOwner))
                                 {
@@ -573,17 +594,37 @@ namespace AutoBusLines
             // 5. Reset system state for regeneration
             _hasRun = false;
             _isManualRequest = false;
+            _isPlanRequest = false;
+            _isBuildPlanRequest = false;
+            _isDiscardPlanRequest = false;
+            _isRepairRequested = false;
             _generationStage = GenerationStage.Idle;
+            _planningSession = null;
             _waitFrameCounter = 0;
             _currentTourIndex = 0;
             _createdLineCount = 0;
+            _totalStopsPlaced = 0;
+            _totalStopsActive = 0;
+            _settlingWaitCounter = 0;
+            _settlingPass = 0;
+            _settlingPendingWaitPasses = 0;
+            _settlingTrafficWaitPasses = 0;
+            _trafficSettlingHoldFrames = 0;
             _plannedTours.Clear();
             _plannedTourColors?.Clear();
+            _createdRouteEntities.Clear();
+            _pendingVehicleModelRoutes.Clear();
+            _pendingVirtualStops.Clear();
+            _virtualToRealEntityMap.Clear();
+            _currentVirtualStopIndex = 0;
+            _totalVirtualStopsToCreate = 0;
             _activePlan = null;
+            _activePlanSelectedStopModel = null;
             _currentPlanSeed = 0;
-            var depotFinder = World.GetExistingSystemManaged<DepotFinderSystem>();
-            if (depotFinder != null)
-                depotFinder.Reset();
+            _depotFinder?.Reset();
+            _roadScanner?.Reset();
+            _roadAssigner?.Reset();
+            _districtBoundsCache.Clear();
 
             AutoBusLinesUISystem.Instance?.UpdatePlan(null, 0, ModLocalization.Status("AllRemoved", "All bus lines and stops removed."));
             AutoBusLinesUISystem.Instance?.SetPlanStatus("idle", ModLocalization.Status("AllRemoved", "All bus lines and stops removed."));
@@ -863,9 +904,11 @@ namespace AutoBusLines
                 if (stop != Entity.Null && EntityManager.Exists(stop) && !EntityManager.HasComponent<Deleted>(stop) &&
                     ShouldNudgeStopForWaypoint(wp, stop))
                 {
-                    stopsToNudge.Add(stop);
                     if (allowNudge)
+                    {
+                        stopsToNudge.Add(stop);
                         needsWpRefresh = true;
+                    }
                 }
             }
             else if (allowNudge && curbsideWaypointsToNudge != null)
@@ -920,23 +963,31 @@ namespace AutoBusLines
         /// owned by the stop's attached road segment (e.g. null lane, Area ConnectionLane,
         /// or mismatched owner), avoiding unnecessary road rebuilds on healthy stops.
         /// </summary>
+        private bool IsValidWaypointRoadCarLane(Entity lane, Entity roadEntity)
+        {
+            if (!IsBusUsableCarSubLane(lane, out _, includeSlaveLanes: false, allowUnsafe: false))
+                return false;
+
+            if (roadEntity != Entity.Null && EntityManager.HasComponent<Owner>(lane) &&
+                EntityManager.GetComponentData<Owner>(lane).m_Owner != roadEntity)
+                return false;
+
+            return true;
+        }
+
         private bool ShouldNudgeStopForWaypoint(Entity wpEntity, Entity stopEntity)
         {
             if (!EntityManager.Exists(wpEntity) || !EntityManager.HasComponent<RouteLane>(wpEntity))
                 return true;
 
-            var rl = EntityManager.GetComponentData<RouteLane>(wpEntity);
-            if (rl.m_EndLane == Entity.Null || !EntityManager.Exists(rl.m_EndLane) ||
-                !EntityManager.HasComponent<Game.Net.CarLane>(rl.m_EndLane))
-                return true;
-
+            Entity roadEntity = Entity.Null;
             if (stopEntity != Entity.Null && EntityManager.HasComponent<Attached>(stopEntity))
-            {
-                Entity roadEntity = EntityManager.GetComponentData<Attached>(stopEntity).m_Parent;
-                if (roadEntity != Entity.Null && EntityManager.HasComponent<Owner>(rl.m_EndLane) &&
-                    EntityManager.GetComponentData<Owner>(rl.m_EndLane).m_Owner != roadEntity)
-                    return true;
-            }
+                roadEntity = EntityManager.GetComponentData<Attached>(stopEntity).m_Parent;
+
+            var rl = EntityManager.GetComponentData<RouteLane>(wpEntity);
+            if (!IsValidWaypointRoadCarLane(rl.m_StartLane, roadEntity) ||
+                !IsValidWaypointRoadCarLane(rl.m_EndLane, roadEntity))
+                return true;
 
             return false;
         }
@@ -1178,6 +1229,21 @@ namespace AutoBusLines
             foreach (var adjEdge in neighborEdges)
                 CollectEdgeNodes(adjEdge, farNodes, excludeNodes: directNodes);
 
+            var farEdges = new HashSet<Entity>();
+            foreach (var farNode in farNodes)
+            {
+                if (!EntityManager.HasBuffer<Game.Net.ConnectedEdge>(farNode))
+                    continue;
+
+                var connectedEdges = EntityManager.GetBuffer<Game.Net.ConnectedEdge>(farNode);
+                for (int i = 0; i < connectedEdges.Length; i++)
+                {
+                    Entity edgeEntity = connectedEdges[i].m_Edge;
+                    if (!primaryRoads.Contains(edgeEntity) && !neighborEdges.Contains(edgeEntity))
+                        CollectValidEntity(edgeEntity, farEdges);
+                }
+            }
+
             // Apply structural ECS tag changes only after all DynamicBuffer reads finish.
             foreach (var roadEntity in primaryRoads)
             {
@@ -1189,6 +1255,216 @@ namespace AutoBusLines
             MarkNetEntitiesUpdatedWithSubLanes(directNodes, includeBatches: true);
             MarkNetEntitiesUpdatedWithSubLanes(neighborEdges, includeBatches: true);
             MarkNetEntitiesUpdatedWithSubLanes(farNodes, includeBatches: false);
+            foreach (var farEdge in farEdges)
+                MarkTrackAndConnectionSubLanesUpdated(farEdge);
+
+            var touchedNetEntities = new HashSet<Entity>(primaryRoads);
+            touchedNetEntities.UnionWith(directNodes);
+            touchedNetEntities.UnionWith(neighborEdges);
+            touchedNetEntities.UnionWith(farNodes);
+            touchedNetEntities.UnionWith(farEdges);
+            RefreshAffectedNonBusTransitRoutes(touchedNetEntities);
+        }
+
+        private bool IsEntityOwnedByTouchedNet(Entity subEntity, HashSet<Entity> touchedNetEntities)
+        {
+            if (subEntity == Entity.Null || !EntityManager.Exists(subEntity))
+                return false;
+            if (touchedNetEntities.Contains(subEntity))
+                return true;
+            if (EntityManager.HasComponent<Owner>(subEntity))
+            {
+                Entity owner = EntityManager.GetComponentData<Owner>(subEntity).m_Owner;
+                if (touchedNetEntities.Contains(owner))
+                    return true;
+            }
+            if (EntityManager.HasComponent<Attached>(subEntity))
+            {
+                Entity attached = EntityManager.GetComponentData<Attached>(subEntity).m_Parent;
+                if (touchedNetEntities.Contains(attached))
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Refreshes existing non-bus transit lines (e.g. tram routes sharing streets where bus stops
+        /// were added or removed) so WaypointConnectionSystem and RoutePathSystem re-evaluate stale
+        /// track targets after LanesModifiedSystem updates the road/track graph.
+        /// </summary>
+        private bool IsTouchedOrStaleLane(Entity lane, HashSet<Entity> touchedNetEntities)
+        {
+            if (lane == Entity.Null)
+                return false;
+            if (!EntityManager.Exists(lane) || EntityManager.HasComponent<Deleted>(lane))
+                return true;
+            return IsEntityOwnedByTouchedNet(lane, touchedNetEntities);
+        }
+
+        private void RefreshAffectedNonBusTransitRoutes(HashSet<Entity> touchedNetEntities)
+        {
+            if (touchedNetEntities == null || touchedNetEntities.Count == 0)
+                return;
+
+            var lineQuery = GetEntityQuery(
+                ComponentType.ReadOnly<Game.Routes.TransportLine>(),
+                ComponentType.ReadOnly<PrefabRef>(),
+                ComponentType.Exclude<Deleted>(),
+                ComponentType.Exclude<Temp>());
+
+            var activeBuildRoutes = (_generationStage != GenerationStage.Idle && _createdRouteEntities.Count > 0)
+                ? new HashSet<Entity>(_createdRouteEntities)
+                : null;
+
+            var waypointsToUpdate = new HashSet<Entity>();
+            var stopsToUpdate = new HashSet<Entity>();
+            var segmentsToRefresh = new HashSet<Entity>();
+            var routesToUpdate = new HashSet<Entity>();
+
+            using (var lines = lineQuery.ToEntityArray(Allocator.Temp))
+            {
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    Entity lineEnt = lines[i];
+                    if (activeBuildRoutes != null && activeBuildRoutes.Contains(lineEnt))
+                        continue;
+
+                    Entity prefab = EntityManager.GetComponentData<PrefabRef>(lineEnt).m_Prefab;
+                    if (!EntityManager.HasComponent<TransportLineData>(prefab))
+                        continue;
+
+                    var lineData = EntityManager.GetComponentData<TransportLineData>(prefab);
+                    if (!lineData.m_PassengerTransport)
+                        continue;
+                    if (lineData.m_TransportType == TransportType.Bus && _generationStage != GenerationStage.Idle)
+                        continue;
+
+                    if (EntityManager.HasBuffer<RouteWaypoint>(lineEnt))
+                    {
+                        var wps = EntityManager.GetBuffer<RouteWaypoint>(lineEnt);
+                        for (int w = 0; w < wps.Length; w++)
+                        {
+                            Entity wp = wps[w].m_Waypoint;
+                            if (wp == Entity.Null || !EntityManager.Exists(wp) || EntityManager.HasComponent<Deleted>(wp))
+                                continue;
+
+                            bool wpTouched = false;
+                            if (EntityManager.HasComponent<RouteLane>(wp))
+                            {
+                                var rl = EntityManager.GetComponentData<RouteLane>(wp);
+                                if (IsTouchedOrStaleLane(rl.m_StartLane, touchedNetEntities)
+                                    || IsTouchedOrStaleLane(rl.m_EndLane, touchedNetEntities))
+                                    wpTouched = true;
+                            }
+                            if (!wpTouched && EntityManager.HasComponent<AccessLane>(wp))
+                            {
+                                var al = EntityManager.GetComponentData<AccessLane>(wp);
+                                if (IsTouchedOrStaleLane(al.m_Lane, touchedNetEntities))
+                                    wpTouched = true;
+                            }
+                            if (EntityManager.HasComponent<Connected>(wp))
+                            {
+                                Entity stopEnt = EntityManager.GetComponentData<Connected>(wp).m_Connected;
+                                if (stopEnt != Entity.Null && EntityManager.Exists(stopEnt) && !EntityManager.HasComponent<Deleted>(stopEnt))
+                                {
+                                    bool stopTouched = IsEntityOwnedByTouchedNet(stopEnt, touchedNetEntities);
+                                    if (!stopTouched && EntityManager.HasComponent<RouteLane>(stopEnt))
+                                    {
+                                        var srl = EntityManager.GetComponentData<RouteLane>(stopEnt);
+                                        stopTouched = IsTouchedOrStaleLane(srl.m_StartLane, touchedNetEntities)
+                                            || IsTouchedOrStaleLane(srl.m_EndLane, touchedNetEntities);
+                                    }
+                                    if (!stopTouched && EntityManager.HasComponent<AccessLane>(stopEnt))
+                                    {
+                                        var sal = EntityManager.GetComponentData<AccessLane>(stopEnt);
+                                        stopTouched = IsTouchedOrStaleLane(sal.m_Lane, touchedNetEntities);
+                                    }
+                                    if (stopTouched)
+                                    {
+                                        wpTouched = true;
+                                        stopsToUpdate.Add(stopEnt);
+                                    }
+                                }
+                            }
+
+                            if (wpTouched)
+                                waypointsToUpdate.Add(wp);
+                        }
+                    }
+
+                    if (!EntityManager.HasBuffer<RouteSegment>(lineEnt))
+                        continue;
+
+                    var segs = EntityManager.GetBuffer<RouteSegment>(lineEnt);
+                    for (int s = 0; s < segs.Length; s++)
+                    {
+                        Entity segEnt = segs[s].m_Segment;
+                        if (segEnt == Entity.Null || !EntityManager.Exists(segEnt) || EntityManager.HasComponent<Deleted>(segEnt))
+                            continue;
+
+                        bool segTouched = false;
+                        if (EntityManager.HasComponent<PathInformation>(segEnt))
+                        {
+                            var pi = EntityManager.GetComponentData<PathInformation>(segEnt);
+                            if (pi.m_Distance <= 0f)
+                                segTouched = true;
+                        }
+                        if (!segTouched && EntityManager.HasComponent<PathTargets>(segEnt))
+                        {
+                            var pt = EntityManager.GetComponentData<PathTargets>(segEnt);
+                            if (IsTouchedOrStaleLane(pt.m_StartLane, touchedNetEntities)
+                                || IsTouchedOrStaleLane(pt.m_EndLane, touchedNetEntities))
+                                segTouched = true;
+                        }
+                        if (!segTouched && EntityManager.HasBuffer<PathElement>(segEnt))
+                        {
+                            var pathElems = EntityManager.GetBuffer<PathElement>(segEnt);
+                            for (int p = 0; p < pathElems.Length; p++)
+                            {
+                                if (IsTouchedOrStaleLane(pathElems[p].m_Target, touchedNetEntities))
+                                {
+                                    segTouched = true;
+                                    break;
+                                }
+                            }
+                        }
+
+                        if (segTouched)
+                        {
+                            segmentsToRefresh.Add(segEnt);
+                            routesToUpdate.Add(lineEnt);
+                        }
+                    }
+                }
+            }
+
+            foreach (var stopEnt in stopsToUpdate)
+            {
+                if (!EntityManager.HasComponent<Updated>(stopEnt))
+                    EntityManager.AddComponentData(stopEnt, default(Updated));
+            }
+            foreach (var wpEnt in waypointsToUpdate)
+            {
+                if (!EntityManager.HasComponent<Updated>(wpEnt))
+                    EntityManager.AddComponentData(wpEnt, default(Updated));
+            }
+            foreach (var segEnt in segmentsToRefresh)
+            {
+                if (EntityManager.HasComponent<PathTargets>(segEnt))
+                {
+                    var pt = EntityManager.GetComponentData<PathTargets>(segEnt);
+                    pt.m_StartLane = Entity.Null;
+                    pt.m_EndLane = Entity.Null;
+                    EntityManager.SetComponentData(segEnt, pt);
+                }
+                if (!EntityManager.HasComponent<Updated>(segEnt))
+                    EntityManager.AddComponentData(segEnt, default(Updated));
+            }
+            foreach (var routeEnt in routesToUpdate)
+            {
+                if (!EntityManager.HasComponent<Updated>(routeEnt))
+                    EntityManager.AddComponentData(routeEnt, default(Updated));
+            }
         }
 
         private void MarkNetEntitiesUpdatedWithSubLanes(IEnumerable<Entity> entities, bool includeBatches)
@@ -1514,7 +1790,7 @@ namespace AutoBusLines
                                 st.StopEntity = Entity.Null;
                             }
                         }
-                        if (st.StopEntity == Entity.Null || st.StopEntity.Index <= 0 || (EntityManager.Exists(st.StopEntity) && !EntityManager.HasComponent<Deleted>(st.StopEntity)))
+                        if (st.StopEntity == Entity.Null || (st.StopEntity.Index > 0 && EntityManager.Exists(st.StopEntity) && !EntityManager.HasComponent<Deleted>(st.StopEntity)))
                         {
                             tourStops.Add(st);
                         }
@@ -1571,10 +1847,31 @@ namespace AutoBusLines
                 return tour;
 
             var sampled = new List<PlacedStop>(maxStops);
-            float step = (float)(tour.Count - 1) / (maxStops - 1);
+            if (tour.Count > 0 && tour[0].IsStationBay)
+            {
+                sampled.Add(tour[0]);
+                int remainingBudget = maxStops - 1;
+                int tailCount = tour.Count - 1;
+                if (remainingBudget > 0 && tailCount > 0)
+                {
+                    float step = remainingBudget > 1 ? (float)(tailCount - 1) / (remainingBudget - 1) : 0f;
+                    for (int k = 0; k < remainingBudget; k++)
+                    {
+                        int idx = 1 + (int)math.round(k * step);
+                        idx = math.clamp(idx, 1, tour.Count - 1);
+                        if (sampled[sampled.Count - 1].StopEntity != tour[idx].StopEntity)
+                            sampled.Add(tour[idx]);
+                    }
+                }
+                if (sampled.Count > 1 && sampled[sampled.Count - 1].StopEntity == sampled[0].StopEntity)
+                    sampled.RemoveAt(sampled.Count - 1);
+                return sampled;
+            }
+
+            float normStep = (float)(tour.Count - 1) / (maxStops - 1);
             for (int k = 0; k < maxStops; k++)
             {
-                int idx = (int)math.round(k * step);
+                int idx = (int)math.round(k * normStep);
                 idx = math.clamp(idx, 0, tour.Count - 1);
                 if (sampled.Count == 0 || sampled[sampled.Count - 1].StopEntity != tour[idx].StopEntity)
                     sampled.Add(tour[idx]);
@@ -1737,13 +2034,13 @@ namespace AutoBusLines
 
         private struct DirectedNodeArc
         {
-            public ulong FromKey;
-            public ulong ToKey;
+            public Game.Pathfind.PathNode FromKey;
+            public Game.Pathfind.PathNode ToKey;
         }
 
-        private static ulong MakePathNodeKey(Game.Pathfind.PathNode pathNode)
+        private static Game.Pathfind.PathNode MakePathNodeKey(Game.Pathfind.PathNode pathNode)
         {
-            return ((ulong)(uint)pathNode.GetOwnerIndex() << 32) | (uint)pathNode.GetLaneIndex();
+            return pathNode;
         }
 
         /// <summary>
@@ -1755,6 +2052,11 @@ namespace AutoBusLines
         {
             _legalNodeTurns = new Dictionary<Entity, HashSet<(Entity, Entity)>>();
             _nodesWithCarSubLanes = new HashSet<Entity>();
+            _zeroTurnNodesCount = 0;
+            _deg2ZeroArcBypassedCount = 0;
+            _deg2ZeroLegalBypassedCount = 0;
+            _zeroTurnNodeSamples.Clear();
+            _deg2BypassSamples.Clear();
 
             foreach (Entity node in graphNodes)
             {
@@ -1765,11 +2067,15 @@ namespace AutoBusLines
             }
         }
 
-        private bool IsBusUsableCarSubLane(Entity subLane, out Game.Net.CarLane carLane)
+        private bool IsBusUsableCarSubLane(
+            Entity subLane,
+            out Game.Net.CarLane carLane,
+            bool includeSlaveLanes = false,
+            bool allowUnsafe = false)
         {
             carLane = default;
             if (subLane == Entity.Null ||
-                EntityManager.HasComponent<Game.Net.SlaveLane>(subLane) ||
+                (!includeSlaveLanes && EntityManager.HasComponent<Game.Net.SlaveLane>(subLane)) ||
                 !EntityManager.HasComponent<Game.Net.CarLane>(subLane) ||
                 !EntityManager.HasComponent<Game.Net.Lane>(subLane))
             {
@@ -1777,7 +2083,9 @@ namespace AutoBusLines
             }
 
             carLane = EntityManager.GetComponentData<Game.Net.CarLane>(subLane);
-            if ((carLane.m_Flags & Game.Net.CarLaneFlags.SideConnection) != 0)
+            var disallowed = Game.Net.CarLaneFlags.SideConnection | Game.Net.CarLaneFlags.Forbidden |
+                             (allowUnsafe ? 0 : Game.Net.CarLaneFlags.Unsafe);
+            if ((carLane.m_Flags & disallowed) != 0)
                 return false;
 
             if (EntityManager.HasComponent<PrefabRef>(subLane))
@@ -1787,6 +2095,8 @@ namespace AutoBusLines
                 {
                     var cld = EntityManager.GetComponentData<CarLaneData>(lp);
                     if ((cld.m_RoadTypes & Game.Net.RoadTypes.Car) == 0)
+                        return false;
+                    if ((cld.m_RestrictedCarTypes & Game.Vehicles.CarTypes.PublicTransport) != 0)
                         return false;
                     if (cld.m_MaxSize != SizeClass.Undefined &&
                         (int)cld.m_MaxSize < (int)SizeClass.Large)
@@ -1801,6 +2111,8 @@ namespace AutoBusLines
 
         private void CollectLegalTurnsForNode(Entity node)
         {
+            int nodeDeg = (_nodeDegree != null && _nodeDegree.TryGetValue(node, out int dVal)) ? dVal : 0;
+            bool disallowUTurn = _nodeDegree == null || nodeDeg == 0 || nodeDeg >= 2;
             if (!EntityManager.HasBuffer<Game.Net.SubLane>(node) ||
                 !EntityManager.HasBuffer<ConnectedEdge>(node))
             {
@@ -1808,17 +2120,32 @@ namespace AutoBusLines
             }
 
             var subLanes = EntityManager.GetBuffer<Game.Net.SubLane>(node);
-            if (subLanes.Length == 0)
+            if (subLanes.Length == 0 && nodeDeg < 2)
                 return;
 
             bool hasAnyCarSubLane = false;
+            bool hasNodeNonSlaveCar = false;
+            for (int i = 0; i < subLanes.Length; i++)
+            {
+                Entity sl = subLanes[i].m_SubLane;
+                if (sl != Entity.Null &&
+                    !EntityManager.HasComponent<Game.Net.SlaveLane>(sl) &&
+                    EntityManager.HasComponent<Game.Net.CarLane>(sl) &&
+                    EntityManager.HasComponent<Game.Net.Lane>(sl))
+                {
+                    hasNodeNonSlaveCar = true;
+                    break;
+                }
+            }
+
+            int skipSide = 0, skipNonCar = 0, skipSmall = 0, skipForbidden = 0, skipUTurn = 0;
             var arcs = new List<DirectedNodeArc>(subLanes.Length * 2);
 
             for (int i = 0; i < subLanes.Length; i++)
             {
                 Entity sl = subLanes[i].m_SubLane;
                 if (sl == Entity.Null ||
-                    EntityManager.HasComponent<Game.Net.SlaveLane>(sl) ||
+                    (hasNodeNonSlaveCar && EntityManager.HasComponent<Game.Net.SlaveLane>(sl)) ||
                     !EntityManager.HasComponent<Game.Net.CarLane>(sl) ||
                     !EntityManager.HasComponent<Game.Net.Lane>(sl))
                 {
@@ -1827,9 +2154,13 @@ namespace AutoBusLines
 
                 var carLane = EntityManager.GetComponentData<Game.Net.CarLane>(sl);
                 if ((carLane.m_Flags & Game.Net.CarLaneFlags.SideConnection) != 0)
+                {
+                    skipSide++;
                     continue;
+                }
 
                 bool sizeTooSmall = false;
+                bool restrictedPublicTransit = false;
                 if (EntityManager.HasComponent<PrefabRef>(sl))
                 {
                     Entity lp = EntityManager.GetComponentData<PrefabRef>(sl).m_Prefab;
@@ -1837,7 +2168,14 @@ namespace AutoBusLines
                     {
                         var cld = EntityManager.GetComponentData<CarLaneData>(lp);
                         if ((cld.m_RoadTypes & Game.Net.RoadTypes.Car) == 0)
+                        {
+                            skipNonCar++;
                             continue;
+                        }
+                        if ((cld.m_RestrictedCarTypes & Game.Vehicles.CarTypes.PublicTransport) != 0)
+                        {
+                            restrictedPublicTransit = true;
+                        }
                         if (cld.m_MaxSize != SizeClass.Undefined &&
                             (int)cld.m_MaxSize < (int)SizeClass.Large)
                         {
@@ -1847,29 +2185,37 @@ namespace AutoBusLines
                 }
 
                 hasAnyCarSubLane = true;
-                if (sizeTooSmall || (carLane.m_Flags & Game.Net.CarLaneFlags.Forbidden) != 0)
+                bool isForbidden = (carLane.m_Flags & Game.Net.CarLaneFlags.Forbidden) != 0;
+                bool isUTurn = disallowUTurn && (carLane.m_Flags & (Game.Net.CarLaneFlags.UTurnLeft | Game.Net.CarLaneFlags.UTurnRight)) != 0;
+                if (sizeTooSmall || restrictedPublicTransit || isForbidden || isUTurn)
+                {
+                    if (sizeTooSmall) skipSmall++;
+                    if (isForbidden || restrictedPublicTransit) skipForbidden++;
+                    if (isUTurn) skipUTurn++;
                     continue;
+                }
 
                 var laneData = EntityManager.GetComponentData<Game.Net.Lane>(sl);
-                ulong startKey = MakePathNodeKey(laneData.m_StartNode);
-                ulong endKey = MakePathNodeKey(laneData.m_EndNode);
+                var startKey = MakePathNodeKey(laneData.m_StartNode);
+                var endKey = MakePathNodeKey(laneData.m_EndNode);
                 arcs.Add(new DirectedNodeArc { FromKey = startKey, ToKey = endKey });
                 if ((carLane.m_Flags & Game.Net.CarLaneFlags.Twoway) != 0)
                     arcs.Add(new DirectedNodeArc { FromKey = endKey, ToKey = startKey });
             }
 
-            if (!hasAnyCarSubLane)
+            if (!hasAnyCarSubLane && nodeDeg < 2)
+                return;
+
+            var connEdges = EntityManager.GetBuffer<ConnectedEdge>(node);
+            if (connEdges.Length < 2 && arcs.Count == 0)
                 return;
 
             _nodesWithCarSubLanes.Add(node);
             var legalTurns = new HashSet<(Entity, Entity)>();
             _legalNodeTurns[node] = legalTurns;
-            if (arcs.Count == 0)
-                return;
 
-            var entryKeysByEdge = new Dictionary<Entity, List<ulong>>();
-            var exitEdgesByPathKey = new Dictionary<ulong, List<Entity>>();
-            var connEdges = EntityManager.GetBuffer<ConnectedEdge>(node);
+            var entryKeysByEdge = new Dictionary<Entity, List<Game.Pathfind.PathNode>>();
+            var exitEdgesByPathKey = new Dictionary<Game.Pathfind.PathNode, List<Entity>>();
             var seenEdges = new HashSet<Entity>();
 
             for (int i = 0; i < connEdges.Length; i++)
@@ -1894,14 +2240,25 @@ namespace AutoBusLines
 
                 // Track edge-owned keys that appear as both Start and End inside this edge (mid-block stop splits)
                 // so internal seams are never treated as junction endpoints.
-                var internalStartKeys = new HashSet<ulong>();
-                var internalEndKeys = new HashSet<ulong>();
+                // Prefer non-SlaveLane (Master/standalone) car lanes to match CS2 LanesModifiedSystem.
+                bool hasEdgeNonSlave = false;
+                for (int l = 0; l < edgeSubLanes.Length; l++)
+                {
+                    if (IsBusUsableCarSubLane(edgeSubLanes[l].m_SubLane, out _, includeSlaveLanes: false, allowUnsafe: true))
+                    {
+                        hasEdgeNonSlave = true;
+                        break;
+                    }
+                }
+                bool includeEdgeSlaves = !hasEdgeNonSlave;
+
+                var internalStartKeys = new HashSet<Game.Pathfind.PathNode>();
+                var internalEndKeys = new HashSet<Game.Pathfind.PathNode>();
                 int edgeIdx = edgeEnt.Index;
                 for (int l = 0; l < edgeSubLanes.Length; l++)
                 {
                     Entity esl = edgeSubLanes[l].m_SubLane;
-                    if (!IsBusUsableCarSubLane(esl, out var eCar) ||
-                        (eCar.m_Flags & Game.Net.CarLaneFlags.Forbidden) != 0)
+                    if (!IsBusUsableCarSubLane(esl, out _, includeSlaveLanes: includeEdgeSlaves, allowUnsafe: true))
                     {
                         continue;
                     }
@@ -1916,8 +2273,7 @@ namespace AutoBusLines
                 for (int l = 0; l < edgeSubLanes.Length; l++)
                 {
                     Entity esl = edgeSubLanes[l].m_SubLane;
-                    if (!IsBusUsableCarSubLane(esl, out var eCar) ||
-                        (eCar.m_Flags & Game.Net.CarLaneFlags.Forbidden) != 0)
+                    if (!IsBusUsableCarSubLane(esl, out var eCar, includeSlaveLanes: includeEdgeSlaves, allowUnsafe: true))
                     {
                         continue;
                     }
@@ -1931,7 +2287,7 @@ namespace AutoBusLines
 
                     if (endFacesNode)
                     {
-                        ulong endKey = MakePathNodeKey(elData.m_EndNode);
+                        var endKey = MakePathNodeKey(elData.m_EndNode);
                         bool isInternalSeam = elData.m_EndNode.GetOwnerIndex() == edgeIdx &&
                                               internalStartKeys.Contains(endKey);
                         if (!isInternalSeam)
@@ -1944,7 +2300,7 @@ namespace AutoBusLines
 
                     if (startFacesNode)
                     {
-                        ulong startKey = MakePathNodeKey(elData.m_StartNode);
+                        var startKey = MakePathNodeKey(elData.m_StartNode);
                         bool isInternalSeam = elData.m_StartNode.GetOwnerIndex() == edgeIdx &&
                                               internalEndKeys.Contains(startKey);
                         if (!isInternalSeam)
@@ -1958,22 +2314,30 @@ namespace AutoBusLines
             }
 
             if (entryKeysByEdge.Count == 0 || exitEdgesByPathKey.Count == 0)
+            {
+                if (nodeDeg >= 2)
+                {
+                    _zeroTurnNodesCount++;
+                    if (_zeroTurnNodeSamples.Count < 5)
+                        _zeroTurnNodeSamples.Add($"node={node.Index}(deg={nodeDeg},arcs={arcs.Count},entries={entryKeysByEdge.Count},exits={exitEdgesByPathKey.Count})");
+                }
                 return;
+            }
 
-            var outgoingByKey = new Dictionary<ulong, List<ulong>>(arcs.Count);
+            var outgoingByKey = new Dictionary<Game.Pathfind.PathNode, List<Game.Pathfind.PathNode>>(arcs.Count);
             for (int i = 0; i < arcs.Count; i++)
             {
                 DirectedNodeArc arc = arcs[i];
                 if (!outgoingByKey.TryGetValue(arc.FromKey, out var list))
                 {
-                    list = new List<ulong>();
+                    list = new List<Game.Pathfind.PathNode>();
                     outgoingByKey[arc.FromKey] = list;
                 }
                 list.Add(arc.ToKey);
             }
 
-            var queue = new Queue<ulong>();
-            var visitedKeys = new HashSet<ulong>();
+            var queue = new Queue<Game.Pathfind.PathNode>();
+            var visitedKeys = new HashSet<Game.Pathfind.PathNode>();
 
             foreach (var kv in entryKeysByEdge)
             {
@@ -1981,17 +2345,17 @@ namespace AutoBusLines
                 queue.Clear();
                 visitedKeys.Clear();
 
-                List<ulong> entries = kv.Value;
+                List<Game.Pathfind.PathNode> entries = kv.Value;
                 for (int i = 0; i < entries.Count; i++)
                 {
-                    ulong k = entries[i];
+                    var k = entries[i];
                     if (visitedKeys.Add(k))
                         queue.Enqueue(k);
                 }
 
                 while (queue.Count > 0)
                 {
-                    ulong curKey = queue.Dequeue();
+                    var curKey = queue.Dequeue();
                     if (exitEdgesByPathKey.TryGetValue(curKey, out var toEdges))
                     {
                         for (int i = 0; i < toEdges.Count; i++)
@@ -2003,25 +2367,41 @@ namespace AutoBusLines
 
                     for (int i = 0; i < nextKeys.Count; i++)
                     {
-                        ulong nk = nextKeys[i];
+                        var nk = nextKeys[i];
                         if (visitedKeys.Add(nk))
                             queue.Enqueue(nk);
                     }
                 }
             }
+
+            if (legalTurns.Count == 0)
+            {
+                if (nodeDeg >= 2)
+                {
+                    _zeroTurnNodesCount++;
+                    if (_zeroTurnNodeSamples.Count < 5)
+                        _zeroTurnNodeSamples.Add($"node={node.Index}(deg={nodeDeg},arcs={arcs.Count},entries={entryKeysByEdge.Count},exits={exitEdgesByPathKey.Count},legal=0)");
+                }
+            }
+            else if (arcs.Count == 0 && nodeDeg == 2)
+            {
+                _deg2ZeroArcBypassedCount++;
+                if (_deg2BypassSamples.Count < 5)
+                    _deg2BypassSamples.Add($"node={node.Index}(sub={subLanes.Length},side={skipSide},nonCar={skipNonCar},small={skipSmall},forb={skipForbidden},uturn={skipUTurn},directLegal={legalTurns.Count})");
+            }
         }
 
-        private static void AddEdgePathKey(Dictionary<Entity, List<ulong>> map, Entity edge, ulong key)
+        private static void AddEdgePathKey(Dictionary<Entity, List<Game.Pathfind.PathNode>> map, Entity edge, Game.Pathfind.PathNode key)
         {
             if (!map.TryGetValue(edge, out var list))
             {
-                list = new List<ulong>();
+                list = new List<Game.Pathfind.PathNode>();
                 map[edge] = list;
             }
             list.Add(key);
         }
 
-        private static void AddPathKeyExitEdge(Dictionary<ulong, List<Entity>> map, ulong key, Entity edge)
+        private static void AddPathKeyExitEdge(Dictionary<Game.Pathfind.PathNode, List<Entity>> map, Game.Pathfind.PathNode key, Entity edge)
         {
             if (!map.TryGetValue(key, out var list))
             {
@@ -2048,10 +2428,15 @@ namespace AutoBusLines
                     continue;
 
                 var curve = EntityManager.GetComponentData<Curve>(roadEnt);
-                float3 roadTan = math.normalizesafe(MathUtils.Tangent(curve.m_Bezier, 0.5f), new float3(0, 0, 1));
-
-                float3 startPos = MathUtils.Position(curve.m_Bezier, 0f);
-                stop.DistFromHub = math.distance(stop.Position, startPos);
+                float roadT = stop.RoadT;
+                if (roadT <= 0f || roadT >= 1f)
+                {
+                    if (stop.StopEntity != Entity.Null && EntityManager.HasComponent<Attached>(stop.StopEntity))
+                        roadT = EntityManager.GetComponentData<Attached>(stop.StopEntity).m_CurvePosition;
+                    else
+                        MathUtils.Distance(curve.m_Bezier.xz, stop.Position.xz, out roadT);
+                }
+                stop.DistFromHub = math.clamp(roadT, 0f, 1f);
 
                 // Direction comes from the stop's side of the road / the road's flow, not its rotation
                 if (StopServesEdgeForward(stop))
@@ -2464,6 +2849,7 @@ namespace AutoBusLines
             // - Stops with physical shelters/signs: use m_ConnectedArchetype and set Connected(stop.StopEntity)
             // - Curbside stops (open curbs / no shelter): use m_WaypointArchetype (NO Connected, NO VehicleTiming, NO Attached)
             var waypointEntities = new List<Entity>(uniqueStops.Count);
+            var fallbackUpdatedRoads = new HashSet<Entity>();
             for (int i = 0; i < uniqueStops.Count; i++)
             {
                 var stop = uniqueStops[i];
@@ -2504,13 +2890,14 @@ namespace AutoBusLines
                                 out float3 snappedFallbackPos, out quaternion snappedFallbackRot, out float snappedFallbackT, out _)
                             && TryCreateBusStopEntity(
                                 stop.RoadEntity, snappedFallbackT, snappedFallbackPos, stop.Forward, stop.HubEntity,
-                                stop.CorridorIndex, stop.SpanOrderInCorridor, stop.IsOutbound, signPrefab, out PlacedStop createdStop, snappedFallbackRot))
+                                stop.CorridorIndex, stop.SpanOrderInCorridor, stop.IsOutbound, signPrefab, out PlacedStop createdStop, snappedFallbackRot, markRoadUpdated: false))
                         {
                             stop.StopEntity = createdStop.StopEntity;
                             stop.PrefabEntity = signPrefab;
                             stop.Position = snappedFallbackPos;
                             stop.RoadT = snappedFallbackT;
                             uniqueStops[i] = stop;
+                            fallbackUpdatedRoads.Add(stop.RoadEntity);
                             hasPhysicalStop = true;
                         }
                     }
@@ -2628,6 +3015,10 @@ namespace AutoBusLines
 
                 segmentEntities.Add(segEntity);
             }
+
+            // Batch any fallback physical stop road updates once all stops for this line exist
+            if (fallbackUpdatedRoads.Count > 0)
+                MarkRoadsUpdatedWithNodes(fallbackUpdatedRoads);
 
             // 6. Fill the route's buffers last.
             var waypointsBuffer = EntityManager.GetBuffer<RouteWaypoint>(routeEntity);
@@ -2947,7 +3338,7 @@ namespace AutoBusLines
                      $"PathInfo=({pathInfoStr}) PathTargets=({pathTargetsStr}) pathElems={pathElems} curveElems={curveElems}");
             log.Info($"[BrokenDiag][{contextLabel}][{kind}#{sampleNum}]   EndpointA: {FormatEndpointDiag(sample.WaypointA, isDeparture: true, prefabSystem)}");
             log.Info($"[BrokenDiag][{contextLabel}][{kind}#{sampleNum}]   EndpointB: {FormatEndpointDiag(sample.WaypointB, isDeparture: false, prefabSystem)}");
-            if (sampleNum <= 3)
+            if (sampleNum <= 8)
                 LogLaneConnectivityDiag(contextLabel, kind, sampleNum, sample.WaypointA, sample.WaypointB);
         }
 
@@ -2962,10 +3353,12 @@ namespace AutoBusLines
 
             string rlStr = "none";
             Entity targetLane = Entity.Null;
+            Entity otherLane = Entity.Null;
             if (EntityManager.HasComponent<RouteLane>(wp))
             {
                 var rl = EntityManager.GetComponentData<RouteLane>(wp);
-                targetLane = isDeparture ? rl.m_StartLane : rl.m_EndLane;
+                targetLane = isDeparture ? rl.m_EndLane : rl.m_StartLane;
+                otherLane = isDeparture ? rl.m_StartLane : rl.m_EndLane;
                 rlStr = $"{rl.m_StartLane}({rl.m_StartCurvePos:F2})->{rl.m_EndLane}({rl.m_EndCurvePos:F2})";
             }
 
@@ -2983,8 +3376,9 @@ namespace AutoBusLines
             string stopStr = FormatStopDiag(stopEntity, prefabSystem, out Entity roadEntity);
             string roadStr = FormatRoadDiag(roadEntity, stopEntity, prefabSystem);
             string laneStr = FormatLaneDiag(targetLane);
+            string otherStr = (otherLane != Entity.Null && otherLane != targetLane) ? $" OtherLane=({FormatLaneDiag(otherLane)})" : "";
 
-            return $"wp={wp} pos={wpPos} RouteLane=({rlStr}) AccessLane=({alStr}) TargetLane=({laneStr}) | Stop=({stopStr}) | Road=({roadStr})";
+            return $"wp={wp} pos={wpPos} RouteLane=({rlStr}) AccessLane=({alStr}) TargetLane=({laneStr}){otherStr} | Stop=({stopStr}) | Road=({roadStr})";
         }
 
         private string FormatStopDiag(Entity stopEntity, PrefabSystem prefabSystem, out Entity roadEntity)
@@ -3236,9 +3630,12 @@ namespace AutoBusLines
         private void LogLaneConnectivityDiag(string contextLabel, string kind, int sampleNum, Entity wpA, Entity wpB)
         {
             Entity laneA = (wpA != Entity.Null && EntityManager.HasComponent<RouteLane>(wpA))
-                ? EntityManager.GetComponentData<RouteLane>(wpA).m_StartLane
+                ? EntityManager.GetComponentData<RouteLane>(wpA).m_EndLane
                 : Entity.Null;
             Entity laneB = (wpB != Entity.Null && EntityManager.HasComponent<RouteLane>(wpB))
+                ? EntityManager.GetComponentData<RouteLane>(wpB).m_StartLane
+                : Entity.Null;
+            Entity laneBOut = (wpB != Entity.Null && EntityManager.HasComponent<RouteLane>(wpB))
                 ? EntityManager.GetComponentData<RouteLane>(wpB).m_EndLane
                 : Entity.Null;
 
@@ -3276,7 +3673,52 @@ namespace AutoBusLines
             }
 
             log.Info($"[BrokenDiag][{contextLabel}][{kind}#{sampleNum}]   GraphA: {SummarizeRoadEdge(roadA)} | LaneA: {FormatDetailedLane(laneA, pfData, hasPf)}");
-            log.Info($"[BrokenDiag][{contextLabel}][{kind}#{sampleNum}]   GraphB: {SummarizeRoadEdge(roadB)} | LaneB: {FormatDetailedLane(laneB, pfData, hasPf)}");
+            string laneBOutStr = (laneBOut != Entity.Null && laneBOut != laneB) ? $" | LaneB_Out: {FormatDetailedLane(laneBOut, pfData, hasPf)}" : "";
+            log.Info($"[BrokenDiag][{contextLabel}][{kind}#{sampleNum}]   GraphB: {SummarizeRoadEdge(roadB)} | LaneB: {FormatDetailedLane(laneB, pfData, hasPf)}{laneBOutStr}");
+
+            if (roadA != Entity.Null && roadB != Entity.Null && laneA != Entity.Null && laneB != Entity.Null &&
+                EntityManager.HasComponent<Game.Net.Edge>(roadA) && EntityManager.HasComponent<Curve>(roadA) &&
+                EntityManager.HasComponent<Game.Net.Edge>(roadB) && EntityManager.HasComponent<Curve>(roadB))
+            {
+                BuildDirectedRoadGraph(out var diagOutEdges, out var diagNodePos);
+                var eaData = EntityManager.GetComponentData<Game.Net.Edge>(roadA);
+                var caData = EntityManager.GetComponentData<Curve>(roadA);
+                bool aInv = EntityManager.HasComponent<Game.Net.CarLane>(laneA) &&
+                            (EntityManager.GetComponentData<Game.Net.CarLane>(laneA).m_Flags & Game.Net.CarLaneFlags.Invert) != 0;
+                Entity aStartNode = aInv ? eaData.m_Start : eaData.m_End;
+                float3 aExitHeading = aInv
+                    ? -math.normalizesafe(MathUtils.Tangent(caData.m_Bezier, 0f), new float3(0, 0, 1))
+                    : math.normalizesafe(MathUtils.Tangent(caData.m_Bezier, 1f), new float3(0, 0, 1));
+
+                var ebData = EntityManager.GetComponentData<Game.Net.Edge>(roadB);
+                var cbData = EntityManager.GetComponentData<Curve>(roadB);
+                bool bInv = EntityManager.HasComponent<Game.Net.CarLane>(laneB) &&
+                            (EntityManager.GetComponentData<Game.Net.CarLane>(laneB).m_Flags & Game.Net.CarLaneFlags.Invert) != 0;
+                Entity bEntryNode = bInv ? ebData.m_End : ebData.m_Start;
+                float3 bEntryHeading = bInv
+                    ? -math.normalizesafe(MathUtils.Tangent(cbData.m_Bezier, 1f), new float3(0, 0, 1))
+                    : math.normalizesafe(MathUtils.Tangent(cbData.m_Bezier, 0f), new float3(0, 0, 1));
+
+                var roadPath = FindShortestRoadPath(
+                    aStartNode, bEntryNode, aExitHeading,
+                    diagOutEdges, diagNodePos, 15000f, false,
+                    bEntryHeading, roadA, roadB);
+                if (roadPath == null)
+                {
+                    log.Info($"[BrokenDiag][{contextLabel}][{kind}#{sampleNum}]   PlannerRoadPath: NONE ({roadA}(inv={aInv},exit={aStartNode}) -> {roadB}(inv={bInv},entry={bEntryNode}))");
+                }
+                else
+                {
+                    var rpSb = new System.Text.StringBuilder();
+                    rpSb.Append($"{roadA}(exit={aStartNode})");
+                    for (int rpi = 0; rpi < roadPath.Count && rpi < 24; rpi++)
+                        rpSb.Append($" -> {roadPath[rpi].EdgeEntity}({roadPath[rpi].FromNode}->{roadPath[rpi].ToNode})");
+                    if (roadPath.Count > 24)
+                        rpSb.Append($" ...(+{roadPath.Count - 24} more)");
+                    rpSb.Append($" -> {roadB}(entry={bEntryNode})");
+                    log.Info($"[BrokenDiag][{contextLabel}][{kind}#{sampleNum}]   PlannerRoadPath(hops={roadPath.Count}): {rpSb}");
+                }
+            }
 
             if (roadA != Entity.Null && laneA != Entity.Null && EntityManager.HasComponent<Game.Net.Edge>(roadA) && EntityManager.HasComponent<Game.Net.Lane>(laneA))
             {
@@ -3374,7 +3816,7 @@ namespace AutoBusLines
 
             int expansions = 0;
             bool found = false;
-            const int maxExpansions = 1500;
+            const int maxExpansions = 12000;
 
             while (queue.Count > 0 && expansions < maxExpansions)
             {
@@ -3385,8 +3827,6 @@ namespace AutoBusLines
                     found = true;
                     break;
                 }
-                if (depth >= 24)
-                    continue;
 
                 if (!EntityManager.HasComponent<Game.Net.Lane>(curLane) || !EntityManager.HasComponent<Game.Common.Owner>(curLane))
                     continue;
@@ -3431,9 +3871,17 @@ namespace AutoBusLines
                         if (EntityManager.HasComponent<Game.Net.SlaveLane>(nextLane))
                             continue;
 
+                        var nCar = EntityManager.GetComponentData<Game.Net.CarLane>(nextLane);
+                        if ((nCar.m_Flags & (Game.Net.CarLaneFlags.Forbidden | Game.Net.CarLaneFlags.SideConnection)) != 0)
+                            continue;
+                        if (EntityManager.HasBuffer<ConnectedEdge>(candOwner) &&
+                            EntityManager.GetBuffer<ConnectedEdge>(candOwner).Length >= 2 &&
+                            (nCar.m_Flags & (Game.Net.CarLaneFlags.UTurnLeft | Game.Net.CarLaneFlags.UTurnRight)) != 0)
+                            continue;
+
                         var nl = EntityManager.GetComponentData<Game.Net.Lane>(nextLane);
                         bool matchesFwd = nl.m_StartNode.EqualsIgnoreCurvePos(lData.m_EndNode);
-                        bool nextTwoway = (EntityManager.GetComponentData<Game.Net.CarLane>(nextLane).m_Flags & Game.Net.CarLaneFlags.Twoway) != 0;
+                        bool nextTwoway = (nCar.m_Flags & Game.Net.CarLaneFlags.Twoway) != 0;
                         bool matchesBwd = nextTwoway && nl.m_EndNode.EqualsIgnoreCurvePos(lData.m_EndNode);
                         if (!matchesFwd && !matchesBwd)
                             continue;
@@ -3443,7 +3891,10 @@ namespace AutoBusLines
                             Entity lp = EntityManager.GetComponentData<PrefabRef>(nextLane).m_Prefab;
                             if (lp != Entity.Null && EntityManager.HasComponent<CarLaneData>(lp))
                             {
-                                if ((EntityManager.GetComponentData<CarLaneData>(lp).m_RoadTypes & Game.Net.RoadTypes.Car) == 0)
+                                var nCld = EntityManager.GetComponentData<CarLaneData>(lp);
+                                if ((nCld.m_RoadTypes & Game.Net.RoadTypes.Car) == 0 ||
+                                    (nCld.m_RestrictedCarTypes & Game.Vehicles.CarTypes.PublicTransport) != 0 ||
+                                    (nCld.m_MaxSize != SizeClass.Undefined && (int)nCld.m_MaxSize < (int)SizeClass.Large))
                                     continue;
                             }
                         }

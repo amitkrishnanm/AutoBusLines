@@ -4,6 +4,7 @@ using Game.Net;
 using Game.Common;
 using Game.Tools;
 using Game.Prefabs;
+using Game.Vehicles;
 using Unity.Entities;
 using Unity.Collections;
 
@@ -41,8 +42,6 @@ namespace AutoBusLines
                     ComponentType.ReadOnly<Deleted>(),
                     ComponentType.ReadOnly<Game.Tools.Temp>(),
                     ComponentType.ReadOnly<Game.Tools.Hidden>(),
-                    ComponentType.ReadOnly<Game.Common.Owner>(),
-                    ComponentType.ReadOnly<Game.Net.OutsideConnection>(),
                 }
             });
 
@@ -70,6 +69,7 @@ namespace AutoBusLines
             int gravelExcludedCount = 0;
             int highwayExcludedCount = 0;
             int nonDrivableExcludedCount = 0;
+            int ownedExcludedCount = 0;
 
             for (int i = 0; i < entities.Length; i++)
             {
@@ -80,13 +80,28 @@ namespace AutoBusLines
                     continue;
                 }
 
+                // Skip internal private building driveways (factories, parks, parking lots),
+                // while keeping owned interchanges, roundabouts, and transit station/depot accesses in DrivableSegments.
+                if (IsPrivateBuildingInternalRoad(roadEntity))
+                {
+                    ownedExcludedCount++;
+                    continue;
+                }
+
+                DrivableSegments.Add(roadEntity);
+
+                if (EntityManager.HasComponent<Game.Common.Owner>(roadEntity) ||
+                    EntityManager.HasComponent<Game.Net.OutsideConnection>(roadEntity))
+                {
+                    ownedExcludedCount++;
+                    continue;
+                }
+
                 if (IsGravelRoad(roadEntity))
                 {
                     gravelExcludedCount++;
                     continue;
                 }
-
-                DrivableSegments.Add(roadEntity);
 
                 if (IsHighwayOrRamp(roadEntity))
                 {
@@ -101,7 +116,7 @@ namespace AutoBusLines
             {
                 if (_lastLoggedRoadCount != RoadSegments.Length)
                 {
-                    log.Info($"Scanned {entities.Length} total roads -> Added {RoadSegments.Length} municipal paved roads (Excluded {gravelExcludedCount} gravel/unpaved, {highwayExcludedCount} highways/ramps, {nonDrivableExcludedCount} non-car/pedestrian segments)");
+                    log.Info($"Scanned {entities.Length} total roads ({DrivableSegments.Length} drivable incl. interchanges) -> Added {RoadSegments.Length} municipal paved roads (Excluded {gravelExcludedCount} gravel, {highwayExcludedCount} highways/ramps, {ownedExcludedCount} owned/outside, {nonDrivableExcludedCount} non-car)");
                     _lastLoggedRoadCount = RoadSegments.Length;
                 }
                 _hasRun = true;
@@ -135,14 +150,13 @@ namespace AutoBusLines
             for (int i = 0; i < subLanes.Length; i++)
             {
                 Entity subLane = subLanes[i].m_SubLane;
-                if (!EntityManager.HasComponent<Game.Net.CarLane>(subLane) ||
-                    EntityManager.HasComponent<Game.Net.SlaveLane>(subLane))
+                if (!EntityManager.HasComponent<Game.Net.CarLane>(subLane))
                 {
                     continue;
                 }
 
                 var carLane = EntityManager.GetComponentData<Game.Net.CarLane>(subLane);
-                if ((carLane.m_Flags & Game.Net.CarLaneFlags.Forbidden) != 0)
+                if ((carLane.m_Flags & (Game.Net.CarLaneFlags.Forbidden | Game.Net.CarLaneFlags.SideConnection)) != 0)
                     continue;
 
                 if (EntityManager.HasComponent<PrefabRef>(subLane))
@@ -152,6 +166,9 @@ namespace AutoBusLines
                     {
                         var laneData = EntityManager.GetComponentData<CarLaneData>(lanePrefab);
                         if ((laneData.m_RoadTypes & RoadTypes.Car) == 0)
+                            continue;
+                        if (laneData.m_MaxSize != SizeClass.Undefined &&
+                            (int)laneData.m_MaxSize < (int)SizeClass.Large)
                             continue;
                     }
                 }
@@ -184,6 +201,24 @@ namespace AutoBusLines
                     return true;
             }
 
+            return false;
+        }
+
+        private bool IsPrivateBuildingInternalRoad(Entity roadEntity)
+        {
+            Entity cur = roadEntity;
+            for (int hop = 0; hop < 4 && EntityManager.HasComponent<Game.Common.Owner>(cur); hop++)
+            {
+                Entity anc = EntityManager.GetComponentData<Game.Common.Owner>(cur).m_Owner;
+                if (anc == Entity.Null)
+                    break;
+                if (EntityManager.HasComponent<Game.Buildings.Building>(anc))
+                {
+                    return !EntityManager.HasComponent<Game.Buildings.TransportDepot>(anc) &&
+                           !EntityManager.HasComponent<Game.Buildings.PublicTransportStation>(anc);
+                }
+                cur = anc;
+            }
             return false;
         }
 

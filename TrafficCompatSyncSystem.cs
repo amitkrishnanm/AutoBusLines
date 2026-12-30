@@ -2,10 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using Colossal.Logging;
+using Colossal.Serialization.Entities;
 using Game;
 using Game.Common;
 using Game.Net;
 using Game.Prefabs;
+using Game.SceneFlow;
 using Game.Tools;
 using Unity.Collections;
 using Unity.Entities;
@@ -53,7 +55,7 @@ namespace AutoBusLines
 
             public LaneRole(EntityManager em, in NetCompositionLane lane)
             {
-                const LaneFlags matchMask = LaneFlags.Road | LaneFlags.Track | LaneFlags.Pedestrian | LaneFlags.Invert | LaneFlags.Master;
+                const LaneFlags matchMask = LaneFlags.Road | LaneFlags.Track | LaneFlags.Pedestrian | LaneFlags.Invert;
                 MatchFlags = lane.m_Flags & matchMask;
 
                 bool hasCar = false;
@@ -120,6 +122,7 @@ namespace AutoBusLines
                 EntityManager em,
                 Entity node,
                 Dictionary<Entity, Dictionary<int, MappedLaneInfo>> edgeMappings,
+                Dictionary<Entity, Dictionary<int, MappedLaneInfo>> bikeSplitMappings,
                 List<Entity> deletedGeneratedEntities,
                 List<Entity> emptyNodes,
                 ref SyncStats stats);
@@ -256,6 +259,7 @@ namespace AutoBusLines
                 EntityManager em,
                 Entity node,
                 Dictionary<Entity, Dictionary<int, MappedLaneInfo>> edgeMappings,
+                Dictionary<Entity, Dictionary<int, MappedLaneInfo>> bikeSplitMappings,
                 List<Entity> deletedGeneratedEntities,
                 List<Entity> emptyNodes,
                 ref SyncStats stats)
@@ -325,6 +329,8 @@ namespace AutoBusLines
                             continue;
 
                         int2 idxMap = (int2)_genLaneIndexMap.GetValue(boxedGen);
+                        int origSrcIdx = idxMap.x;
+                        int origTgtIdx = idxMap.y;
                         float3x2 posMap = (float3x2)_genLanePositionMap.GetValue(boxedGen);
                         int4 cgMap = (int4)_genCarriagewayAndGroupMap.GetValue(boxedGen);
                         MappedLaneInfo mSrc = default;
@@ -332,13 +338,13 @@ namespace AutoBusLines
 
                         if (srcChanged)
                         {
-                            if (!gSrcMap.TryGetValue(idxMap.x, out mSrc))
+                            if (!gSrcMap.TryGetValue(origSrcIdx, out mSrc))
                             {
                                 if (stats.DropDiagLogsRemaining > 0)
                                 {
                                     stats.DropDiagLogsRemaining--;
-                                    Log.Info($"Traffic drop[gen-src]: node={node}, src={sourceEnt}, oldSrcIdx={idxMap.x}, tgt={targetEnt}, oldTgtIdx={idxMap.y}, srcMapCount={gSrcMap.Count}");
-                                    LogEdgeCompMismatch(em, sourceEnt, idxMap.x);
+                                    Log.Info($"Traffic drop[gen-src]: node={node}, src={sourceEnt}, oldSrcIdx={origSrcIdx}, tgt={targetEnt}, oldTgtIdx={origTgtIdx}, srcMapCount={gSrcMap.Count}");
+                                    LogEdgeCompMismatch(em, sourceEnt, origSrcIdx);
                                 }
                                 genBuffer.RemoveAt(g);
                                 stats.DroppedGenConnections++;
@@ -351,13 +357,13 @@ namespace AutoBusLines
 
                         if (tgtChanged)
                         {
-                            if (!gTgtMap.TryGetValue(idxMap.y, out mTgt))
+                            if (!gTgtMap.TryGetValue(origTgtIdx, out mTgt))
                             {
                                 if (stats.DropDiagLogsRemaining > 0)
                                 {
                                     stats.DropDiagLogsRemaining--;
-                                    Log.Info($"Traffic drop[gen-tgt]: node={node}, src={sourceEnt}, newSrcIdx={idxMap.x}, tgt={targetEnt}, oldTgtIdx={idxMap.y}, tgtMapCount={gTgtMap.Count}");
-                                    LogEdgeCompMismatch(em, targetEnt, idxMap.y);
+                                    Log.Info($"Traffic drop[gen-tgt]: node={node}, src={sourceEnt}, newSrcIdx={idxMap.x}, tgt={targetEnt}, oldTgtIdx={origTgtIdx}, tgtMapCount={gTgtMap.Count}");
+                                    LogEdgeCompMismatch(em, targetEnt, origTgtIdx);
                                 }
                                 genBuffer.RemoveAt(g);
                                 stats.DroppedGenConnections++;
@@ -379,11 +385,39 @@ namespace AutoBusLines
                                     int remainingMethod = methodMask & ~(int)Game.Pathfind.PathMethod.Bicycle;
                                     if (remainingMethod == 0)
                                     {
-                                        genBuffer.RemoveAt(g);
-                                        stats.DroppedGenConnections++;
-                                        continue;
+                                        // Shared Car+Bicycle lane split back into separate Car & Bicycle lanes:
+                                        // preserve pure-Bicycle connections onto the restored bike-only lane when present.
+                                        bool canRedirectSrc = !srcChanged || mSrc.HasBicycle ||
+                                            (bikeSplitMappings.TryGetValue(sourceEnt, out var bikeSrcMap) && bikeSrcMap.TryGetValue(origSrcIdx, out mSrc));
+                                        bool canRedirectTgt = !tgtChanged || mTgt.HasBicycle ||
+                                            (bikeSplitMappings.TryGetValue(targetEnt, out var bikeTgtMap) && bikeTgtMap.TryGetValue(origTgtIdx, out mTgt));
+
+                                        if (canRedirectSrc && canRedirectTgt)
+                                        {
+                                            if (srcChanged)
+                                            {
+                                                idxMap.x = mSrc.Index;
+                                                posMap.c0 = MakeSignedEdgePos(em, sourceEnt, node, mSrc.RawPosition);
+                                                cgMap.xy = new int2(mSrc.Carriageway, mSrc.Group);
+                                            }
+                                            if (tgtChanged)
+                                            {
+                                                idxMap.y = mTgt.Index;
+                                                posMap.c1 = MakeSignedEdgePos(em, targetEnt, node, mTgt.RawPosition);
+                                                cgMap.zw = new int2(mTgt.Carriageway, mTgt.Group);
+                                            }
+                                        }
+                                        else
+                                        {
+                                            genBuffer.RemoveAt(g);
+                                            stats.DroppedGenConnections++;
+                                            continue;
+                                        }
                                     }
-                                    _genMethod.SetValue(boxedGen, Enum.ToObject(_genMethod.FieldType, remainingMethod));
+                                    else
+                                    {
+                                        _genMethod.SetValue(boxedGen, Enum.ToObject(_genMethod.FieldType, remainingMethod));
+                                    }
                                 }
                             }
                         }
@@ -587,6 +621,15 @@ namespace AutoBusLines
 
         public static readonly Dictionary<Entity, Entity> PendingEdgeCompositions = new Dictionary<Entity, Entity>();
 
+        public static void ResetSessionState()
+        {
+            PendingEdgeCompositions.Clear();
+            _dumpedDropNodes.Clear();
+            _currentEdgeCompPairs.Clear();
+            _mod4OrderVerified = false;
+            _loggedLegacyPeerSkip = false;
+        }
+
         private const string SharedTransitionsDomainKey = "CS2.AutoTransit.TrafficSyncHandledEdges.v1";
         private const string SharedClaimAwareSystemsDomainKey = "CS2.AutoTransit.TrafficSyncClaimAwareSystems.v1";
         private static bool _loggedLegacyPeerSkip;
@@ -729,6 +772,7 @@ namespace AutoBusLines
 
             SyncStats stats = new SyncStats { DropDiagLogsRemaining = 12 };
             var edgeMappings = new Dictionary<Entity, Dictionary<int, MappedLaneInfo>>();
+            var bikeSplitMappings = new Dictionary<Entity, Dictionary<int, MappedLaneInfo>>();
             var affectedNodes = new HashSet<Entity>();
             _currentEdgeCompPairs.Clear();
 
@@ -754,10 +798,12 @@ namespace AutoBusLines
                 if (!TryClaimEdgeTransition(worldSeq, frameCount, edge, oldCompEdge, newCompEdge))
                     continue;
 
-                if (!TryBuildEdgeLaneMapping(em, oldCompEdge, newCompEdge, ref stats, out var laneMap))
+                if (!TryBuildEdgeLaneMapping(em, oldCompEdge, newCompEdge, ref stats, out var laneMap, out var bikeFallbackMap))
                     continue;
 
                 edgeMappings[edge] = laneMap;
+                if (bikeFallbackMap != null && bikeFallbackMap.Count > 0)
+                    bikeSplitMappings[edge] = bikeFallbackMap;
                 _currentEdgeCompPairs[edge] = (oldCompEdge, newCompEdge);
                 CollectAffectedNodesForEdge(em, edge, affectedNodes);
             }
@@ -789,7 +835,7 @@ namespace AutoBusLines
                 int prevDropMod = stats.DroppedModEntries;
                 int prevDropGen = stats.DroppedGenConnections;
 
-                _bridge.RemapNodeConnections(em, node, edgeMappings, deletedGeneratedEntities, emptyNodes, ref stats);
+                _bridge.RemapNodeConnections(em, node, edgeMappings, bikeSplitMappings, deletedGeneratedEntities, emptyNodes, ref stats);
 
                 bool nodeChanged =
                     stats.UpdatedNodeEntries != prevModUpd ||
@@ -949,7 +995,10 @@ namespace AutoBusLines
                     updateSystem.UpdateAfter<AutoBusLinesTrafficSyncSystem, Game.Prefabs.NetCompositionSystem>(SystemUpdatePhase.Modification4);
                 }
 
-                if (updateSystem.currentPhase != SystemUpdatePhase.Modification4 && refreshMethod != null)
+                if (updateSystem.currentPhase != SystemUpdatePhase.Modification3 &&
+                    updateSystem.currentPhase != SystemUpdatePhase.Modification4 &&
+                    updateSystem.currentPhase != SystemUpdatePhase.Modification5 &&
+                    refreshMethod != null)
                 {
                     refreshMethod.Invoke(updateSystem, null);
                     if (TryInspectMod4Order(updateSystem, updatesField, rangesField, sdSystemField,
@@ -1256,9 +1305,11 @@ namespace AutoBusLines
             Entity oldCompEdge,
             Entity newCompEdge,
             ref SyncStats stats,
-            out Dictionary<int, MappedLaneInfo> laneMap)
+            out Dictionary<int, MappedLaneInfo> laneMap,
+            out Dictionary<int, MappedLaneInfo> bikeFallbackMap)
         {
             laneMap = null;
+            bikeFallbackMap = null;
             if (!em.Exists(oldCompEdge) || !em.Exists(newCompEdge) ||
                 !em.HasComponent<NetCompositionData>(oldCompEdge) || !em.HasComponent<NetCompositionData>(newCompEdge) ||
                 !em.HasBuffer<NetCompositionLane>(oldCompEdge) || !em.HasBuffer<NetCompositionLane>(newCompEdge))
@@ -1330,7 +1381,75 @@ namespace AutoBusLines
             MatchMergedBicycleLanes(oldLanes, newLanes, oldRoles, newRoles, oldUsed, newUsed, oldMidRight, newMidRight,
                 laneMap, ref stats);
 
+            // Pass 2d: record restored separate bike lanes for shared Car+Bicycle lanes that split into Car + Bicycle.
+            bikeFallbackMap = BuildSplitBicycleFallbackMap(
+                oldLanes, newLanes, oldRoles, newRoles, oldMidRight, newMidRight, laneMap);
+
             return true;
+        }
+
+        private static Dictionary<int, MappedLaneInfo> BuildSplitBicycleFallbackMap(
+            DynamicBuffer<NetCompositionLane> oldLanes,
+            DynamicBuffer<NetCompositionLane> newLanes,
+            LaneRole[] oldRoles,
+            LaneRole[] newRoles,
+            float3 oldMidRight,
+            float3 newMidRight,
+            Dictionary<int, MappedLaneInfo> laneMap)
+        {
+            const float maxLateralShift = 5.5f;
+            const float maxVerticalShift = 2.0f;
+            Dictionary<int, MappedLaneInfo> fallback = null;
+
+            for (int i = 0; i < oldLanes.Length; i++)
+            {
+                if (!oldRoles[i].HasCar || !oldRoles[i].HasBicycle)
+                    continue;
+                int oldIdx = oldLanes[i].m_Index;
+                if (!laneMap.TryGetValue(oldIdx, out var primary) || primary.HasBicycle)
+                    continue;
+
+                float3 oldRelPos = oldLanes[i].m_Position - oldMidRight;
+                int bestBikeIdx = -1;
+                float bestScore = float.MaxValue;
+                for (int j = 0; j < newLanes.Length; j++)
+                {
+                    if (!newRoles[j].IsBicycleOnlyRoad())
+                        continue;
+                    if (oldRoles[i].MatchFlags != newRoles[j].MatchFlags)
+                        continue;
+
+                    float3 newRelPos = newLanes[j].m_Position - newMidRight;
+                    float dx = math.abs(oldRelPos.x - newRelPos.x);
+                    float dy = math.abs(oldRelPos.y - newRelPos.y);
+                    if (dx > maxLateralShift || dy > maxVerticalShift)
+                        continue;
+
+                    float score = dx + 0.25f * dy;
+                    if (score < bestScore)
+                    {
+                        bestScore = score;
+                        bestBikeIdx = j;
+                    }
+                }
+
+                if (bestBikeIdx >= 0)
+                {
+                    fallback ??= new Dictionary<int, MappedLaneInfo>();
+                    NetCompositionLane matched = newLanes[bestBikeIdx];
+                    fallback[oldIdx] = new MappedLaneInfo
+                    {
+                        Index = matched.m_Index,
+                        Carriageway = matched.m_Carriageway,
+                        Group = matched.m_Group,
+                        RawPosition = matched.m_Position,
+                        HasCar = newRoles[bestBikeIdx].HasCar,
+                        HasBicycle = newRoles[bestBikeIdx].HasBicycle
+                    };
+                }
+            }
+
+            return fallback;
         }
 
         private static void MatchShiftedLanes(
@@ -1535,6 +1654,18 @@ namespace AutoBusLines
             RequireForUpdate(_updatedEdgesQuery);
         }
 
+        protected override void OnGameLoaded(Context serializationContext)
+        {
+            base.OnGameLoaded(serializationContext);
+            TrafficCompatState.ResetSessionState();
+        }
+
+        protected override void OnDestroy()
+        {
+            TrafficCompatState.ResetSessionState();
+            base.OnDestroy();
+        }
+
         protected override void OnUpdate()
         {
             TrafficCompatState.PendingEdgeCompositions.Clear();
@@ -1574,6 +1705,58 @@ namespace AutoBusLines
             finally
             {
                 TrafficCompatState.PendingEdgeCompositions.Clear();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Runs in Modification5 after LaneReferencesSystem (Modification4B) and before
+    /// LanesModifiedSystem (ModificationEnd). Promotes permanent TrackLanes carrying
+    /// PathfindUpdated to Updated because Game.Pathfind.LanesModifiedSystem's PathfindUpdated
+    /// query omits Game.Net.TrackLane.
+    /// </summary>
+    public partial class AutoBusLinesTrackPathfindSyncSystem : GameSystemBase
+    {
+        private EntityQuery _pathfindUpdatedTrackLanesQuery;
+        private ModificationBarrier5 _modificationBarrier;
+
+        protected override void OnCreate()
+        {
+            base.OnCreate();
+            _modificationBarrier = World.GetOrCreateSystemManaged<ModificationBarrier5>();
+            _pathfindUpdatedTrackLanesQuery = GetEntityQuery(new EntityQueryDesc
+            {
+                All = new[]
+                {
+                    ComponentType.ReadOnly<PathfindUpdated>(),
+                    ComponentType.ReadOnly<Game.Net.Lane>(),
+                    ComponentType.ReadOnly<Game.Net.TrackLane>()
+                },
+                None = new[]
+                {
+                    ComponentType.ReadOnly<Updated>(),
+                    ComponentType.ReadOnly<Created>(),
+                    ComponentType.ReadOnly<Deleted>(),
+                    ComponentType.ReadOnly<Temp>()
+                }
+            });
+            RequireForUpdate(_pathfindUpdatedTrackLanesQuery);
+        }
+
+        protected override void OnUpdate()
+        {
+            if (GameManager.instance == null || GameManager.instance.isGameLoading || !GameManager.instance.gameMode.IsGame())
+                return;
+
+            EntityCommandBuffer ecb = _modificationBarrier.CreateCommandBuffer();
+            using (var trackLanes = _pathfindUpdatedTrackLanesQuery.ToEntityArray(Allocator.Temp))
+            {
+                for (int i = 0; i < trackLanes.Length; i++)
+                {
+                    Entity lane = trackLanes[i];
+                    if (EntityManager.Exists(lane) && !EntityManager.HasComponent<Updated>(lane))
+                        ecb.AddComponent(lane, default(Updated));
+                }
             }
         }
     }

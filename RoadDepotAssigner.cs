@@ -52,7 +52,10 @@ namespace AutoBusLines
             {
                 var roadEntity = _roadScanner.RoadSegments[i];
 
-                if (!EntityManager.HasComponent<Curve>(roadEntity))
+                if (roadEntity == Entity.Null ||
+                    !EntityManager.Exists(roadEntity) ||
+                    EntityManager.HasComponent<Game.Common.Deleted>(roadEntity) ||
+                    !EntityManager.HasComponent<Curve>(roadEntity))
                     continue;
 
                 var curve = EntityManager.GetComponentData<Curve>(roadEntity);

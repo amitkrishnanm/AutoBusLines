@@ -260,7 +260,10 @@ namespace AutoBusLines
                 for (int i = 0; i < drivable.Length; i++)
                 {
                     var roadEnt = drivable[i];
-                    if (!EntityManager.HasComponent<Curve>(roadEnt))
+                    if (roadEnt == Entity.Null ||
+                        !EntityManager.Exists(roadEnt) ||
+                        EntityManager.HasComponent<Deleted>(roadEnt) ||
+                        !EntityManager.HasComponent<Curve>(roadEnt))
                         continue;
 
                     var curve = EntityManager.GetComponentData<Curve>(roadEnt);
@@ -289,7 +292,10 @@ namespace AutoBusLines
             for (int i = 0; i < roadEntities.Length; i++)
             {
                 var roadEnt = roadEntities[i];
-                if (!EntityManager.HasComponent<Curve>(roadEnt))
+                if (roadEnt == Entity.Null ||
+                    !EntityManager.Exists(roadEnt) ||
+                    EntityManager.HasComponent<Deleted>(roadEnt) ||
+                    !EntityManager.HasComponent<Curve>(roadEnt))
                     continue;
 
                 var curve = EntityManager.GetComponentData<Curve>(roadEnt);
@@ -530,15 +536,8 @@ namespace AutoBusLines
                             float3 nextCenter = MathUtils.Position(nextCurve.m_Bezier, 0.5f);
                             float h = math.distance(nextCenter, targetPos);
                             openSet.Enqueue(nextEdge, tentativeG + h);
-
-                            if (nextEdge == targetRoad)
-                            {
-                                found = true;
-                                break;
-                            }
                         }
                     }
-                    if (found) break;
                 }
             }
 

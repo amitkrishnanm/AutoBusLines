@@ -348,6 +348,40 @@ namespace AutoBusLines
                         }
                     }
 
+                    int noFwd = 0, noBwd = 0;
+                    var trapIdxSet = new HashSet<int>();
+                    for (int b = 0; b < branch.Count; b++)
+                    {
+                        int bIdx = branch[b].Index;
+                        trapIdxSet.Add(bIdx);
+                        if (!fwdReachable[bIdx]) noFwd++;
+                        if (!bwdReachable[bIdx]) noBwd++;
+                    }
+                    var gateList = new List<string>();
+                    var seenGateEdges = new HashSet<int>();
+                    for (int b = 0; b < branch.Count && gateList.Count < 5; b++)
+                    {
+                        var be = branch[b];
+                        for (int side = 0; side < 2 && gateList.Count < 5; side++)
+                        {
+                            Entity bNode = side == 0 ? be.StartNode : be.EndNode;
+                            if (bNode == Entity.Null || !nodeToEdges.TryGetValue(bNode, out var nEdges))
+                                continue;
+                            for (int ni = 0; ni < nEdges.Count && gateList.Count < 5; ni++)
+                            {
+                                int gIdx = nEdges[ni];
+                                if (trapIdxSet.Contains(gIdx) || !seenGateEdges.Add(gIdx))
+                                    continue;
+                                var ge = edgeRecords[gIdx];
+                                string gPrefab = SafePrefabName(_prefabSystem, ge.Entity);
+                                gateList.Add($"{ge.Entity.Index}({gPrefab},1way={ge.IsOneWay},fwdFlow={ge.ForwardFlow},okF={fwdReachable[gIdx]},okB={bwdReachable[gIdx]},@({ge.MidPos.x:F0},{ge.MidPos.z:F0}))");
+                            }
+                        }
+                    }
+                    string tipRoadName = _nameSystem?.GetRenderedLabelName(tipEdge.Entity) ?? tipEdge.Entity.ToString();
+                    string tipPrefab = SafePrefabName(_prefabSystem, tipEdge.Entity);
+                    log.Info($"[Diagnostics] OneWayTrap #{summary.OneWayTrapCount + 1}: len={branchLen:F0}m, edges={branch.Count} (noFwd={noFwd}, noBwd={noBwd}), tip='{tipRoadName}' ({tipPrefab}) at ({tipPos.x:F1}, {tipPos.y:F1}, {tipPos.z:F1}), edge={tipEdge.Entity}, gates=[{string.Join("; ", gateList)}]");
+
                     summary.OneWayTrapCount++;
                     summary.Diagnostics.Add(new NetworkDiagnosticItem
                     {
@@ -549,11 +583,22 @@ namespace AutoBusLines
             for (int e = 0; e < edgeRecords.Count; e++)
             {
                 var rec = edgeRecords[e];
+                bool hasCurve = rec.Entity != Entity.Null && EntityManager.Exists(rec.Entity) && EntityManager.HasComponent<Curve>(rec.Entity);
+                Curve edgeCurve = hasCurve ? EntityManager.GetComponentData<Curve>(rec.Entity) : default;
                 for (int a = 0; a < anchors.Count; a++)
                 {
-                    float dSq = math.min(
-                        math.distancesq(rec.MidPos.xz, anchors[a].xz),
-                        math.min(math.distancesq(rec.StartPos.xz, anchors[a].xz), math.distancesq(rec.EndPos.xz, anchors[a].xz)));
+                    float dSq;
+                    if (hasCurve)
+                    {
+                        float d = MathUtils.Distance(edgeCurve.m_Bezier.xz, anchors[a].xz, out _);
+                        dSq = d * d;
+                    }
+                    else
+                    {
+                        dSq = math.min(
+                            math.distancesq(rec.MidPos.xz, anchors[a].xz),
+                            math.min(math.distancesq(rec.StartPos.xz, anchors[a].xz), math.distancesq(rec.EndPos.xz, anchors[a].xz)));
+                    }
                     if (dSq < bestDistSq)
                     {
                         bestDistSq = dSq;

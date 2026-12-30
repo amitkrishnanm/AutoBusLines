@@ -55,6 +55,7 @@ namespace AutoBusLines
         private ValueBinding<string> m_NetworkStatsJson;
         private ValueBinding<string> m_DiagnosticsJson;
         private ValueBinding<bool> m_HighlightDiagnostics;
+        private ValueBinding<bool> m_PreserveBikeLanesAtBusStops;
 
         public static AutoBusLinesUISystem Instance { get; private set; }
         public bool IsPanelVisible => m_PanelVisible != null && m_PanelVisible.value;
@@ -76,7 +77,7 @@ namespace AutoBusLines
             var s = Mod.setting;
             AddBinding(m_EnablePlanMode = new ValueBinding<bool>(kGroup, "enablePlanMode", s?.EnablePlanMode ?? true));
             AddBinding(m_ConnectTransitHubs = new ValueBinding<bool>(kGroup, "connectTransitHubs", s?.ConnectTransitHubs ?? false));
-            AddBinding(m_ExcludeDeadEnds = new ValueBinding<bool>(kGroup, "excludeDeadEnds", s?.ExcludeDeadEnds ?? true));
+            AddBinding(m_ExcludeDeadEnds = new ValueBinding<bool>(kGroup, "excludeDeadEnds", s?.ExcludeDeadEnds ?? false));
             AddBinding(m_DeadEndDistanceThreshold = new ValueBinding<int>(kGroup, "deadEndDistanceThreshold", s?.DeadEndDistanceThreshold ?? 300));
             AddBinding(m_MinStopsPerLine = new ValueBinding<int>(kGroup, "minStopsPerLine", s?.MinStopsPerLine ?? 6));
             AddBinding(m_MaxStopsPerLine = new ValueBinding<int>(kGroup, "maxStopsPerLine", s?.MaxStopsPerLine ?? 18));
@@ -96,6 +97,7 @@ namespace AutoBusLines
             AddBinding(m_NetworkStatsJson = new ValueBinding<string>(kGroup, "networkStatsJson", "{}"));
             AddBinding(m_DiagnosticsJson = new ValueBinding<string>(kGroup, "diagnosticsJson", "{}"));
             AddBinding(m_HighlightDiagnostics = new ValueBinding<bool>(kGroup, "highlightDiagnostics", s?.HighlightDiagnostics ?? true));
+            AddBinding(m_PreserveBikeLanesAtBusStops = new ValueBinding<bool>(kGroup, "preserveBikeLanesAtBusStops", s?.PreserveBikeLanesAtBusStops ?? false));
 
             AddBinding(new TriggerBinding(kGroup, "togglePanel", OnTogglePanel));
             AddBinding(new TriggerBinding(kGroup, "openPanel", OnOpenPanel));
@@ -119,6 +121,7 @@ namespace AutoBusLines
             AddBinding(new TriggerBinding<bool>(kGroup, "setConnectTransitHubs", OnSetConnectTransitHubs));
             AddBinding(new TriggerBinding<bool>(kGroup, "setExcludeDeadEnds", OnSetExcludeDeadEnds));
             AddBinding(new TriggerBinding<bool>(kGroup, "setHighlightDiagnostics", OnSetHighlightDiagnostics));
+            AddBinding(new TriggerBinding<bool>(kGroup, "setPreserveBikeLanesAtBusStops", OnSetPreserveBikeLanesAtBusStops));
             AddBinding(new TriggerBinding<int>(kGroup, "setDeadEndThreshold", OnSetDeadEndThreshold));
             AddBinding(new TriggerBinding<int>(kGroup, "setMinStops", OnSetMinStops));
             AddBinding(new TriggerBinding<int>(kGroup, "setMaxStops", OnSetMaxStops));
@@ -293,7 +296,9 @@ namespace AutoBusLines
                 SyncSettingsToUI();
                 var generator = World.GetExistingSystemManaged<BusLineGenerator>();
                 generator?.UpdateDiscoveredPrefabs();
+                generator?.UpdateDiscoveredBusVehicles();
                 UpdateStopPrefabOptions();
+                UpdateBusVehicleOptions();
                 UpdateDistrictsList();
                 UpdateNetworkStats();
             }
@@ -312,7 +317,9 @@ namespace AutoBusLines
             SyncSettingsToUI();
             var generator = World.GetExistingSystemManaged<BusLineGenerator>();
             generator?.UpdateDiscoveredPrefabs();
+            generator?.UpdateDiscoveredBusVehicles();
             UpdateStopPrefabOptions();
+            UpdateBusVehicleOptions();
             UpdateDistrictsList();
             UpdateNetworkStats();
             m_PanelVisible.Update(true);
@@ -480,6 +487,16 @@ namespace AutoBusLines
             m_HighlightDiagnostics?.Update(value);
         }
 
+        private void OnSetPreserveBikeLanesAtBusStops(bool value)
+        {
+            if (Mod.setting != null)
+            {
+                Mod.setting.PreserveBikeLanesAtBusStops = value;
+                Mod.setting.Apply();
+            }
+            m_PreserveBikeLanesAtBusStops?.Update(value);
+        }
+
         private void OnSetDeadEndThreshold(int value)
         {
             value = Math.Max(50, Math.Min(2000, value));
@@ -499,8 +516,13 @@ namespace AutoBusLines
             {
                 Mod.setting.MinStopsPerLine = value;
                 Mod.setting.Apply();
+                m_MinStopsPerLine.Update(Mod.setting.MinStopsPerLine);
+                m_MaxStopsPerLine.Update(Mod.setting.MaxStopsPerLine);
             }
-            m_MinStopsPerLine.Update(value);
+            else
+            {
+                m_MinStopsPerLine.Update(value);
+            }
         }
 
         private void OnSetMaxStops(int value)
@@ -510,8 +532,13 @@ namespace AutoBusLines
             {
                 Mod.setting.MaxStopsPerLine = value;
                 Mod.setting.Apply();
+                m_MinStopsPerLine.Update(Mod.setting.MinStopsPerLine);
+                m_MaxStopsPerLine.Update(Mod.setting.MaxStopsPerLine);
             }
-            m_MaxStopsPerLine.Update(value);
+            else
+            {
+                m_MaxStopsPerLine.Update(value);
+            }
         }
 
         private void OnSetMaxRouteLength(int value)
@@ -748,6 +775,8 @@ namespace AutoBusLines
             var generator = World.GetExistingSystemManaged<BusLineGenerator>();
             if (generator == null) return;
 
+            generator.UpdateDiscoveredBusVehicles();
+
             Entity districtFilter = generator.FindDistrictEntity(m_SelectedDistrict.value);
             string vehicleSel = Mod.setting?.SelectedBusVehicles ?? "Default";
             int configuredPrice = Mod.setting?.DefaultTicketPrice ?? 8;
@@ -755,11 +784,22 @@ namespace AutoBusLines
             var busResult = generator.ApplyBusTypeToExistingLines(districtFilter, vehicleSel);
             var priceResult = generator.ApplyTicketPriceToExistingLines(districtFilter, configuredPrice);
 
-            int count = math.max(busResult.updatedCount, priceResult.updatedCount);
             string priceText = FormatTicketPriceText(configuredPrice);
-            string msg = count > 0
-                ? ModLocalization.Status("AppliedBoth", "Updated bus type and ticket price ({0}) on {1} lines in {2}.", priceText, count, busResult.districtName)
-                : ModLocalization.Status("NoMatchingLines", "No active bus lines found in {0}.", busResult.districtName);
+            string msg;
+            if (busResult.updatedCount < 0)
+            {
+                msg = priceResult.updatedCount > 0
+                    ? ModLocalization.Status("AppliedTicketPrice", "Updated ticket price to {0} on {1} lines in {2}.", priceText, priceResult.updatedCount, priceResult.districtName) + " " +
+                      ModLocalization.Status("BusRequiresDepotUpgrade", "Selected bus type requires an Electric Bus Depot upgrade.")
+                    : ModLocalization.Status("BusRequiresDepotUpgrade", "Selected bus type requires an Electric Bus Depot upgrade.");
+            }
+            else
+            {
+                int count = math.max(busResult.updatedCount, priceResult.updatedCount);
+                msg = count > 0
+                    ? ModLocalization.Status("AppliedBoth", "Updated bus type and ticket price ({0}) on {1} lines in {2}.", priceText, count, busResult.districtName)
+                    : ModLocalization.Status("NoMatchingLines", "No active bus lines found in {0}.", busResult.districtName);
+            }
             m_CustomizationStatus?.Update(msg);
         }
 
@@ -865,8 +905,8 @@ namespace AutoBusLines
             var generator = World.GetExistingSystemManaged<BusLineGenerator>();
             if (generator != null)
             {
-                var summary = generator.EvaluateRoadNetworkHealth();
-                m_DiagnosticsJson?.Update(JsonConvert.SerializeObject(summary ?? new NetworkHealthSummary(), Formatting.None));
+                var summary = generator.EvaluateRoadNetworkHealth() ?? new NetworkHealthSummary();
+                m_DiagnosticsJson?.Update(JsonConvert.SerializeObject(summary, Formatting.None));
                 m_NetworkStatsJson?.Update(
                     $"{{\"ExistingLineCount\":{summary.ExistingLineCount},\"ExistingStopCount\":{summary.ExistingStopCount},\"BusDepotCount\":{summary.BusDepotCount},\"BrokenLineCount\":{summary.BrokenLineCount},\"Issues\":{summary.Issues}}}");
             }
@@ -880,9 +920,10 @@ namespace AutoBusLines
             var s = Mod.setting;
             if (s == null) return;
 
-            if (s.SelectedStopPrefab != null && s.SelectedStopPrefab.IndexOf("Integrated", StringComparison.OrdinalIgnoreCase) >= 0)
+            string normalizedStopPrefab = NormalizeStopPrefabSelection(s.SelectedStopPrefab);
+            if (!string.Equals(normalizedStopPrefab, s.SelectedStopPrefab, StringComparison.Ordinal))
             {
-                s.SelectedStopPrefab = "All";
+                s.SelectedStopPrefab = normalizedStopPrefab;
                 s.Apply();
             }
 
@@ -890,6 +931,7 @@ namespace AutoBusLines
             m_ConnectTransitHubs?.Update(s.ConnectTransitHubs);
             m_ExcludeDeadEnds?.Update(s.ExcludeDeadEnds);
             m_HighlightDiagnostics?.Update(s.HighlightDiagnostics);
+            m_PreserveBikeLanesAtBusStops?.Update(s.PreserveBikeLanesAtBusStops);
             m_DeadEndDistanceThreshold?.Update(s.DeadEndDistanceThreshold);
             m_MinStopsPerLine?.Update(s.MinStopsPerLine);
             m_MaxStopsPerLine?.Update(s.MaxStopsPerLine);
@@ -903,6 +945,40 @@ namespace AutoBusLines
             m_TicketPriceMax?.Update(Setting.TicketPriceMax);
             m_TicketPriceGameDefault?.Update(Setting.TicketPriceGameDefault);
             m_LineColorMode?.Update(s.LineColoring == LineColorMode.Random ? "random" : "perStation");
+        }
+
+        private static string NormalizeStopPrefabSelection(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw) || raw.Equals("All", StringComparison.OrdinalIgnoreCase) ||
+                raw.Equals("Curbside", StringComparison.OrdinalIgnoreCase) ||
+                raw.IndexOf("Integrated", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return "All";
+            }
+
+            if (raw.Equals("Signs", StringComparison.OrdinalIgnoreCase))
+            {
+                var signs = new List<string>();
+                foreach (var n in Setting.DiscoveredStopPrefabNames)
+                {
+                    if (n.EndsWith("01", StringComparison.OrdinalIgnoreCase) && n.IndexOf("Pack7", StringComparison.OrdinalIgnoreCase) < 0)
+                        signs.Add(n);
+                }
+                return signs.Count > 0 ? string.Join(",", signs) : "All";
+            }
+
+            if (raw.Equals("Shelters", StringComparison.OrdinalIgnoreCase))
+            {
+                var shelters = new List<string>();
+                foreach (var n in Setting.DiscoveredStopPrefabNames)
+                {
+                    if (!(n.EndsWith("01", StringComparison.OrdinalIgnoreCase) && n.IndexOf("Pack7", StringComparison.OrdinalIgnoreCase) < 0))
+                        shelters.Add(n);
+                }
+                return shelters.Count > 0 ? string.Join(",", shelters) : "All";
+            }
+
+            return raw;
         }
 
         protected override void OnDestroy()

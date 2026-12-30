@@ -40,6 +40,11 @@ namespace AutoBusLines
         // Node -> legal (fromEdge, toEdge) transitions from live SubLanes (for nodes with CarLane SubLanes).
         private Dictionary<Entity, HashSet<(Entity, Entity)>> _legalNodeTurns = new Dictionary<Entity, HashSet<(Entity, Entity)>>();
         private HashSet<Entity> _nodesWithCarSubLanes = new HashSet<Entity>();
+        private int _zeroTurnNodesCount = 0;
+        private int _deg2ZeroArcBypassedCount = 0;
+        private int _deg2ZeroLegalBypassedCount = 0;
+        private readonly List<string> _zeroTurnNodeSamples = new List<string>();
+        private readonly List<string> _deg2BypassSamples = new List<string>();
 
         private struct SearchState
         {
@@ -77,9 +82,11 @@ namespace AutoBusLines
             public List<RoadCorridor> Corridors;
             public List<List<PlacedStop>> Tours = new List<List<PlacedStop>>();
             public HashSet<Entity> Served = new HashSet<Entity>();
+            public Dictionary<Entity, int> StopUseCount = new Dictionary<Entity, int>();
             public HashSet<Entity> FailedSeeds = new HashSet<Entity>();
             public HashSet<int> UsedCorridors = new HashSet<int>();
             public HashSet<Entity> ReservedPlatformBays = new HashSet<Entity>();
+            public HashSet<List<PlacedStop>> HubConnectorTours = new HashSet<List<PlacedStop>>();
             public int MinStops;
             public int MaxStops;
             public float MaxRouteLength;
@@ -162,56 +169,61 @@ namespace AutoBusLines
 
                     bool hasStopForward = math.lengthsq(stop.Forward.xz) > 0.001f;
 
-                    // Pass 0: check lanes matching the stop's travel heading (stop.Forward)
-                    // Pass 1: any valid car lane on road
-                    for (int pass = hasStopForward ? 0 : 1; pass < 2; pass++)
+                    // Pass 0-1: non-SlaveLane (Master/primary) matching stopForward then any direction
+                    // Pass 2-3: fallback to SlaveLane if an edge has no non-SlaveLane car sublanes
+                    for (int slavePhase = 0; slavePhase < 2 && bestLane == Entity.Null; slavePhase++)
                     {
-                        for (int l = 0; l < subLanes.Length; l++)
+                        bool allowSlave = slavePhase == 1;
+                        for (int pass = hasStopForward ? 0 : 1; pass < 2; pass++)
                         {
-                            Entity subLane = subLanes[l].m_SubLane;
-                            if (!EntityManager.HasComponent<Game.Net.CarLane>(subLane) ||
-                                !EntityManager.HasComponent<Curve>(subLane) ||
-                                EntityManager.HasComponent<Game.Net.SlaveLane>(subLane))
-                                continue;
-
-                            var carLane = EntityManager.GetComponentData<Game.Net.CarLane>(subLane);
-                            if ((carLane.m_Flags & (Game.Net.CarLaneFlags.Unsafe | Game.Net.CarLaneFlags.SideConnection | Game.Net.CarLaneFlags.Forbidden)) != 0)
-                                continue;
-
-                            if (EntityManager.HasComponent<PrefabRef>(subLane))
+                            for (int l = 0; l < subLanes.Length; l++)
                             {
-                                Entity lanePrefab = EntityManager.GetComponentData<PrefabRef>(subLane).m_Prefab;
-                                if (EntityManager.HasComponent<CarLaneData>(lanePrefab))
+                                Entity subLane = subLanes[l].m_SubLane;
+                                bool isSlave = EntityManager.HasComponent<Game.Net.SlaveLane>(subLane);
+                                if (!EntityManager.HasComponent<Game.Net.CarLane>(subLane) ||
+                                    !EntityManager.HasComponent<Curve>(subLane) ||
+                                    (!allowSlave && isSlave))
+                                    continue;
+
+                                var carLane = EntityManager.GetComponentData<Game.Net.CarLane>(subLane);
+                                if ((carLane.m_Flags & (Game.Net.CarLaneFlags.SideConnection | Game.Net.CarLaneFlags.Forbidden)) != 0)
+                                    continue;
+
+                                if (EntityManager.HasComponent<PrefabRef>(subLane))
                                 {
-                                    var laneData = EntityManager.GetComponentData<CarLaneData>(lanePrefab);
-                                    if ((laneData.m_RoadTypes & Game.Net.RoadTypes.Car) == 0)
-                                        continue; // Skip bicycle tracks, pedestrian lanes, etc.
-                                    if ((int)laneData.m_MaxSize < (int)SizeClass.Large)
+                                    Entity lanePrefab = EntityManager.GetComponentData<PrefabRef>(subLane).m_Prefab;
+                                    if (EntityManager.HasComponent<CarLaneData>(lanePrefab))
+                                    {
+                                        var laneData = EntityManager.GetComponentData<CarLaneData>(lanePrefab);
+                                        if ((laneData.m_RoadTypes & Game.Net.RoadTypes.Car) == 0)
+                                            continue; // Skip bicycle tracks, pedestrian lanes, etc.
+                                        if ((int)laneData.m_MaxSize < (int)SizeClass.Large)
+                                            continue;
+                                    }
+                                }
+
+                                var laneCurve = EntityManager.GetComponentData<Curve>(subLane);
+                                float dist = MathUtils.Distance(laneCurve.m_Bezier.xz, stop.Position.xz, out float t);
+
+                                if (pass == 0 && hasStopForward)
+                                {
+                                    float3 laneDir = math.normalizesafe(MathUtils.Tangent(laneCurve.m_Bezier, t));
+                                    if (math.dot(laneDir.xz, stop.Forward.xz) < 0.2f)
                                         continue;
+                                }
+
+                                float dSq = dist * dist;
+                                if (dSq < bestDistSq)
+                                {
+                                    bestDistSq = dSq;
+                                    bestLane = subLane;
+                                    bestIsInvert = (carLane.m_Flags & Game.Net.CarLaneFlags.Invert) != 0;
                                 }
                             }
 
-                            var laneCurve = EntityManager.GetComponentData<Curve>(subLane);
-                            float dist = MathUtils.Distance(laneCurve.m_Bezier.xz, stop.Position.xz, out float t);
-
-                            if (pass == 0 && hasStopForward)
-                            {
-                                float3 laneDir = math.normalizesafe(MathUtils.Tangent(laneCurve.m_Bezier, t));
-                                if (math.dot(laneDir.xz, stop.Forward.xz) < 0.2f)
-                                    continue;
-                            }
-
-                            float dSq = dist * dist;
-                            if (dSq < bestDistSq)
-                            {
-                                bestDistSq = dSq;
-                                bestLane = subLane;
-                                bestIsInvert = (carLane.m_Flags & Game.Net.CarLaneFlags.Invert) != 0;
-                            }
+                            if (bestLane != Entity.Null)
+                                break;
                         }
-
-                        if (bestLane != Entity.Null)
-                            break;
                     }
 
                     if (bestLane != Entity.Null)
@@ -418,6 +430,9 @@ namespace AutoBusLines
                 for (int i = 0; i < outs.Count; i++)
                 {
                     var next = outs[i];
+                    // Never allow mid-route cul-de-sac / dead-end U-turns as a shortcut during path search.
+                    if (next.EdgeEntity == cur.EdgeEntity && IsHairpin(cur.TangentAtTo, next.TangentAtFrom))
+                        continue;
                     if (!CanTurn(cur.ToNode, cur.EdgeEntity, cur.TangentAtTo, next.EdgeEntity, next.TangentAtFrom))
                         continue;
                     Relax(next, st.G + next.Length, id);
@@ -566,6 +581,7 @@ namespace AutoBusLines
             BuildDirectedRoadGraph(out ctx.NodeOutEdges, out ctx.NodePositions);
             IndexStopsByDirectedEdge(allGlobalStops, out ctx.EdgeForwardStops, out ctx.EdgeBackwardStops);
             PrecomputeStopInfo(ctx);
+            LogPlanGraphDiagnostics(ctx);
             if (Mod.setting != null && Mod.setting.ConnectTransitHubs)
             {
                 PlanHubConnectorLines(ctx);
@@ -574,50 +590,343 @@ namespace AutoBusLines
             return ctx;
         }
 
+        private static float GetValidationLegSearchLimit(PlanContext ctx)
+        {
+            return math.clamp(ctx.MaxRouteLength * 0.8f, 6000f, 20000f);
+        }
+
+        private static int CountUnservedCurbsideStops(PlanContext ctx)
+        {
+            int count = 0;
+            for (int i = 0; i < ctx.Stops.Count; i++)
+            {
+                if (!ctx.Stops[i].IsStationBay && ctx.HasEdge[i] && !ctx.Served.Contains(ctx.Stops[i].StopEntity))
+                    count++;
+            }
+            return count;
+        }
+
         private void PlanCorridorsPhase(PlanContext ctx)
         {
-            PlanTrunkCouplets(ctx);
-            PlanSingleCorridorLoops(ctx);
+            PlanTrunkCouplets(ctx, ctx.MinStops);
+            PlanSingleCorridorLoops(ctx, ctx.MinStops);
         }
 
         private void PlanLocalAndValidatePhase(PlanContext ctx)
         {
-            PlanFeederLoops(ctx);
-            PlanDirectInsertions(ctx);
-            PlanLastMileInsertions(ctx);
-            PlanResidualLoops(ctx);
-            PlanUnservedClusters(ctx);
-            ConsolidateSmallTours(ctx);
+            PlanFeederLoops(ctx, ctx.MinStops);
+            AbsorbUnservedStopsIntoExistingTours(ctx);
+            PlanResidualLoops(ctx, ctx.MinStops);
+            PlanUnservedClusters(ctx, ctx.MinStops);
+            AbsorbUnservedStopsIntoExistingTours(ctx);
 
-            // Fallback: create cluster tours for unserved stops so that isolated areas across bridges are never left out
+            int halfMinStops = math.max(ABSOLUTE_MIN_STOPS, math.min(ctx.MinStops, math.max(6, ctx.MinStops / 2)));
+            int remainingAfterStrict = CountUnservedCurbsideStops(ctx);
+            if (remainingAfterStrict >= ABSOLUTE_MIN_STOPS && halfMinStops < ctx.MinStops)
+            {
+                log.Info($"PlanLocalAndValidatePhase: {remainingAfterStrict} unserved stop(s) could not join existing lines after MinStops={ctx.MinStops}; trying minStops={halfMinStops}.");
+                ctx.FailedSeeds.Clear();
+                PlanStationHubLoops(ctx, halfMinStops);
+                PlanTrunkCouplets(ctx, halfMinStops);
+                PlanSingleCorridorLoops(ctx, halfMinStops);
+                PlanFeederLoops(ctx, halfMinStops);
+                AbsorbUnservedStopsIntoExistingTours(ctx);
+                PlanResidualLoops(ctx, halfMinStops);
+                PlanUnservedClusters(ctx, halfMinStops);
+                AbsorbUnservedStopsIntoExistingTours(ctx);
+            }
+
+            int relaxedMinStops = math.max(ABSOLUTE_MIN_STOPS, math.min(ctx.MinStops, 6));
+            int remainingAfterHalf = CountUnservedCurbsideStops(ctx);
+            if (remainingAfterHalf >= ABSOLUTE_MIN_STOPS && relaxedMinStops < halfMinStops)
+            {
+                log.Info($"PlanLocalAndValidatePhase: {remainingAfterHalf} unserved stop(s) remain after minStops={halfMinStops}; running relaxed coverage pass with minStops={relaxedMinStops}.");
+                ctx.FailedSeeds.Clear();
+                PlanTrunkCouplets(ctx, relaxedMinStops);
+                PlanSingleCorridorLoops(ctx, relaxedMinStops);
+                PlanFeederLoops(ctx, relaxedMinStops);
+                AbsorbUnservedStopsIntoExistingTours(ctx);
+                PlanResidualLoops(ctx, relaxedMinStops);
+                PlanUnservedClusters(ctx, relaxedMinStops);
+                AbsorbUnservedStopsIntoExistingTours(ctx);
+            }
+
+            // Build fallback legal loops before consolidating small tours so any undersized fallback loops
+            // are also merged into nearby existing/main lines whenever reachable.
+            RunFallbackLegalLoops(ctx);
+            ValidateAndPruneTours(ctx);
+            ConsolidateSmallTours(ctx, ctx.MinStops);
+            AbsorbUnservedStopsIntoExistingTours(ctx);
+            ValidateAndPruneTours(ctx);
+
+            // Re-cover any leftover unserved neighborhood pockets orphaned by consolidation or oversized-tour trimming
+            int remainingAfterConsolidate = CountUnservedCurbsideStops(ctx);
+            if (remainingAfterConsolidate >= relaxedMinStops)
+            {
+                log.Info($"PlanLocalAndValidatePhase: {remainingAfterConsolidate} unserved stop(s) remain after consolidation; running recovery pass with minStops={relaxedMinStops}.");
+                ctx.FailedSeeds.Clear();
+                PlanFeederLoops(ctx, relaxedMinStops);
+                PlanUnservedClusters(ctx, relaxedMinStops);
+                AbsorbUnservedStopsIntoExistingTours(ctx);
+                ValidateAndPruneTours(ctx);
+            }
+
+            DiagnoseTours(ctx);
+        }
+
+        private void RunFallbackLegalLoops(PlanContext ctx)
+        {
             var remainingUnserved = new List<PlacedStop>();
             for (int i = 0; i < ctx.Stops.Count; i++)
             {
-                if (!ctx.Stops[i].IsStationBay && !ctx.Served.Contains(ctx.Stops[i].StopEntity))
+                if (!ctx.Stops[i].IsStationBay && !ctx.Served.Contains(ctx.Stops[i].StopEntity) && ctx.HasEdge[i])
                     remainingUnserved.Add(ctx.Stops[i]);
             }
 
-            if (remainingUnserved.Count >= ABSOLUTE_MIN_STOPS)
+            if (remainingUnserved.Count < ABSOLUTE_MIN_STOPS)
+                return;
+
+            var fallbackClusters = ClusterStopsByDistance(remainingUnserved, 2500f);
+            for (int c = 0; c < fallbackClusters.Count; c++)
             {
-                var fallbackClusters = ClusterStopsByDistance(remainingUnserved, 2500f);
-                for (int c = 0; c < fallbackClusters.Count; c++)
+                var clusterStops = fallbackClusters[c];
+                if (clusterStops.Count < ABSOLUTE_MIN_STOPS)
+                    continue;
+
+                BuildFallbackLegalLoops(ctx, clusterStops);
+            }
+        }
+
+        private void LogPlanGraphDiagnostics(PlanContext ctx)
+        {
+            int graphNodes = ctx.NodePositions != null ? ctx.NodePositions.Count : 0;
+            int directedEdges = 0;
+            var nodesWithOut = 0;
+            if (ctx.NodeOutEdges != null)
+            {
+                foreach (var kv in ctx.NodeOutEdges)
                 {
-                    var clusterStops = fallbackClusters[c];
-                    if (clusterStops.Count >= ABSOLUTE_MIN_STOPS)
+                    if (kv.Value != null && kv.Value.Count > 0)
                     {
-                        if (clusterStops.Count > ctx.MaxStops)
-                            clusterStops = SubsampleTour(clusterStops, ctx.MaxStops);
-                        clusterStops = OrderStopsCircular(clusterStops);
-                        ctx.Tours.Add(clusterStops);
-                        for (int t = 0; t < clusterStops.Count; t++)
-                            ctx.Served.Add(clusterStops[t].StopEntity);
-                        log.Info($"Fallback Tour Created: Added fallback tour #{ctx.Tours.Count} with {clusterStops.Count} stops for isolated/unserved cluster.");
+                        nodesWithOut++;
+                        directedEdges += kv.Value.Count;
                     }
                 }
             }
 
-            ValidateAndPruneTours(ctx);
-            DiagnoseTours(ctx);
+            int totalStops = ctx.Stops != null ? ctx.Stops.Count : 0;
+            int stopsWithEdge = 0;
+            int stopsDeadOut = 0;
+            int stopsNoTurnOut = 0;
+            int stopsFwd = 0;
+            int stopsRev = 0;
+            var deadStopSamples = new List<string>();
+
+            for (int i = 0; i < totalStops; i++)
+            {
+                if (!ctx.HasEdge[i])
+                    continue;
+                stopsWithEdge++;
+                if (ctx.ServesForward[i]) stopsFwd++; else stopsRev++;
+
+                var de = ctx.StopEdge[i];
+                List<DirectedRoadEdge> outs = null;
+                bool hasOut = ctx.NodeOutEdges != null && ctx.NodeOutEdges.TryGetValue(de.ToNode, out outs) && outs.Count > 0;
+                if (!hasOut)
+                {
+                    stopsDeadOut++;
+                    continue;
+                }
+
+                bool hasLegalNext = false;
+                for (int o = 0; o < outs.Count; o++)
+                {
+                    if (CanTurn(de.ToNode, de.EdgeEntity, de.TangentAtTo, outs[o].EdgeEntity, outs[o].TangentAtFrom))
+                    {
+                        hasLegalNext = true;
+                        break;
+                    }
+                }
+
+                if (!hasLegalNext)
+                {
+                    stopsNoTurnOut++;
+                    if (deadStopSamples.Count < 5)
+                    {
+                        bool inCarSub = _nodesWithCarSubLanes.Contains(de.ToNode);
+                        int legalCnt = _legalNodeTurns.TryGetValue(de.ToNode, out var lt) ? lt.Count : -1;
+                        int deg = _nodeDegree.TryGetValue(de.ToNode, out int d) ? d : -1;
+                        deadStopSamples.Add($"stop={ctx.Stops[i].StopEntity.Index}(road={de.EdgeEntity.Index},toNode={de.ToNode.Index},deg={deg},outs={outs.Count},inCarSub={inCarSub},legalTurns={legalCnt})");
+                    }
+                }
+            }
+
+            log.Info($"Graph Diagnostics: nodes={graphNodes} (withOut={nodesWithOut}, carSubLaneNodes={_nodesWithCarSubLanes.Count}, zeroTurnMultiEdgeNodes={_zeroTurnNodesCount}, deg2ZeroArcBypassed={_deg2ZeroArcBypassedCount}, deg2ZeroLegalBypassed={_deg2ZeroLegalBypassedCount}), directedEdges={directedEdges}; stopsWithEdge={stopsWithEdge}/{totalStops} (fwd={stopsFwd}, rev={stopsRev}, noOutEdges={stopsDeadOut}, noLegalNextTurn={stopsNoTurnOut}).");
+            if (_deg2BypassSamples.Count > 0)
+                log.Info($"Graph Diagnostics Deg2 Bypass (sample): {string.Join("; ", _deg2BypassSamples)}");
+            if (_zeroTurnNodeSamples.Count > 0)
+                log.Warn($"Graph Diagnostics Zero-Turn Nodes (sample): {string.Join("; ", _zeroTurnNodeSamples)}");
+            if (deadStopSamples.Count > 0)
+                log.Warn($"Graph Diagnostics Stops Stuck at Exit (sample): {string.Join("; ", deadStopSamples)}");
+        }
+
+        private void BuildFallbackLegalLoops(PlanContext ctx, List<PlacedStop> clusterStops)
+        {
+            const int MAX_FALLBACK_EXPAND_PROBES = 12;
+            const int MAX_FALLBACK_SEEDS = 250;
+            const float FALLBACK_EXPAND_RADIUS = 3500f;
+
+            float legLimit = GetValidationLegSearchLimit(ctx);
+            int seedsTried = 0;
+            int noExpandCount = 0;
+            int tooFewStopsCount = 0;
+            int failedClosureCount = 0;
+            int toursCreated = 0;
+            var candList = new List<StopCandidate>();
+
+            for (int sIdx = 0; sIdx < clusterStops.Count && seedsTried < MAX_FALLBACK_SEEDS; sIdx++)
+            {
+                var seed = clusterStops[sIdx];
+                if (ctx.Served.Contains(seed.StopEntity) || !ctx.StopIndex.TryGetValue(seed.StopEntity, out int seedIdx) || !ctx.HasEdge[seedIdx])
+                    continue;
+
+                seedsTried++;
+                var tour = new List<PlacedStop> { seed };
+                var legLengths = new List<float>();
+                var legEdgesList = new List<List<DirectedRoadEdge>>();
+                var inTour = new HashSet<Entity> { seed.StopEntity };
+                int currIdx = seedIdx;
+                float totalLen = 0f;
+                int fallbackMinStops = math.max(ABSOLUTE_MIN_STOPS, math.min(ctx.MinStops, 6));
+
+                while (tour.Count < ctx.MaxStops)
+                {
+                    candList.Clear();
+                    var currPos = ctx.Stops[currIdx].Position;
+
+                    for (int k = 0; k < clusterStops.Count; k++)
+                    {
+                        var cand = clusterStops[k];
+                        if (ctx.Served.Contains(cand.StopEntity) || inTour.Contains(cand.StopEntity))
+                            continue;
+                        if (!ctx.StopIndex.TryGetValue(cand.StopEntity, out int candGlobalIdx) || !ctx.HasEdge[candGlobalIdx])
+                            continue;
+
+                        float lb = math.distance(currPos, cand.Position);
+                        if (lb <= FALLBACK_EXPAND_RADIUS)
+                            candList.Add(new StopCandidate { Bound = lb, Index = k });
+                    }
+
+                    if (candList.Count == 0)
+                        break;
+
+                    candList.Sort((a, b) => a.Bound.CompareTo(b.Bound));
+
+                    int bestIdx = -1;
+                    int bestStopIdx = -1;
+                    float bestDist = float.MaxValue;
+                    float bestScore = float.MaxValue;
+                    List<DirectedRoadEdge> bestLegEdges = null;
+                    int probes = 0;
+                    List<DirectedRoadEdge> prevLegEdges = legEdgesList.Count > 0 ? legEdgesList[legEdgesList.Count - 1] : null;
+
+                    for (int c = 0; c < candList.Count && probes < MAX_FALLBACK_EXPAND_PROBES; c++)
+                    {
+                        if (candList[c].Bound >= bestScore)
+                            break;
+
+                        int k = candList[c].Index;
+                        int candGlobalIdx = ctx.StopIndex[clusterStops[k].StopEntity];
+                        probes++;
+
+                        if (!TryLegWithEdges(ctx, currIdx, candGlobalIdx, math.min(legLimit, 5000f), out float legDist, out var legEdges))
+                            continue;
+
+                        if (IsImmediateStopReversal(ctx, currIdx, candGlobalIdx) ||
+                            HasSelfOutAndBackReversal(legEdges))
+                        {
+                            continue;
+                        }
+
+                        if (prevLegEdges != null && HasOutAndBackEdgeReversal(prevLegEdges, legEdges))
+                            continue;
+
+                        if (tour.Count >= fallbackMinStops && totalLen + legDist > ctx.MaxRouteLength)
+                            continue;
+
+                        float score = legDist + GetStopLegReversalPenalty(ctx, currIdx, candGlobalIdx, legDist);
+                        if (score < bestScore)
+                        {
+                            bestScore = score;
+                            bestDist = legDist;
+                            bestIdx = k;
+                            bestStopIdx = candGlobalIdx;
+                            bestLegEdges = legEdges;
+                        }
+                    }
+
+                    if (bestIdx < 0)
+                        break;
+
+                    var chosen = clusterStops[bestIdx];
+                    tour.Add(chosen);
+                    legLengths.Add(bestDist);
+                    legEdgesList.Add(bestLegEdges);
+                    inTour.Add(chosen.StopEntity);
+                    totalLen += bestDist;
+                    currIdx = bestStopIdx;
+                }
+
+                if (tour.Count == 1)
+                {
+                    noExpandCount++;
+                    continue;
+                }
+
+                if (tour.Count < fallbackMinStops)
+                {
+                    tooFewStopsCount++;
+                    continue;
+                }
+
+                bool closed = false;
+                while (tour.Count >= fallbackMinStops)
+                {
+                    if (ctx.StopIndex.TryGetValue(tour[tour.Count - 1].StopEntity, out int lastIdx) &&
+                        TryLegWithEdges(ctx, lastIdx, seedIdx, legLimit, out float returnDist, out var returnEdges) &&
+                        !IsImmediateStopReversal(ctx, lastIdx, seedIdx) &&
+                        !HasSelfOutAndBackReversal(returnEdges) &&
+                        (legEdgesList.Count == 0 || !HasOutAndBackEdgeReversal(legEdgesList[legEdgesList.Count - 1], returnEdges)) &&
+                        (legEdgesList.Count == 0 || !HasOutAndBackEdgeReversal(returnEdges, legEdgesList[0])) &&
+                        totalLen + returnDist <= ctx.MaxRouteLength * 1.5f)
+                    {
+                        AcceptTour(ctx, tour);
+                        toursCreated++;
+                        closed = true;
+                        log.Info($"Fallback Tour Created: Added legal fallback loop #{ctx.Tours.Count} with {tour.Count} stops ({(totalLen + returnDist) / 1000f:F1} km).");
+                        break;
+                    }
+
+                    tour.RemoveAt(tour.Count - 1);
+                    if (legLengths.Count > 0)
+                    {
+                        totalLen -= legLengths[legLengths.Count - 1];
+                        legLengths.RemoveAt(legLengths.Count - 1);
+                    }
+                    if (legEdgesList.Count > 0)
+                    {
+                        legEdgesList.RemoveAt(legEdgesList.Count - 1);
+                    }
+                }
+
+                if (!closed)
+                    failedClosureCount++;
+            }
+
+            if (seedsTried > 0 && toursCreated == 0)
+            {
+                log.Info($"Fallback Cluster Summary: clusterStops={clusterStops.Count}, seedsTried={seedsTried}, created={toursCreated}, noFirstHop={noExpandCount}, stoppedUnder3={tooFewStopsCount}, failedReturnClosure={failedClosureCount}.");
+            }
         }
 
         private void PrecomputeStopInfo(PlanContext ctx)
@@ -657,7 +966,12 @@ namespace AutoBusLines
         {
             ctx.Tours.Add(tour);
             for (int t = 0; t < tour.Count; t++)
-                ctx.Served.Add(tour[t].StopEntity);
+            {
+                var st = tour[t].StopEntity;
+                ctx.Served.Add(st);
+                ctx.StopUseCount.TryGetValue(st, out int prev);
+                ctx.StopUseCount[st] = prev + 1;
+            }
         }
 
         // Number of stops (either side of the road) on a corridor's edges - a cheap upper bound on what a loop through it can serve.
@@ -714,6 +1028,8 @@ namespace AutoBusLines
             public PlacedStop Stop;
             public float3 StationPos;
             public int RoadProxyIdx;
+            public List<DirectedRoadEdge> EntryEdges;
+            public List<DirectedRoadEdge> ExitEdges;
         }
 
         private bool IsStationInDistrict(Entity stationEntity, float3 stationPos, Entity districtFilter)
@@ -801,6 +1117,8 @@ namespace AutoBusLines
             if (candidateHubs.Count < 2)
                 return;
 
+            BuildPublicGraphLookups(ctx, out var publicEdgeMap, out var nodeInEdges, out var publicNodes);
+
             var anchors = new List<HubAnchor>();
             var usedAnchorPositions = new List<float3>();
             var usedStopIds = new HashSet<Entity>();
@@ -827,6 +1145,8 @@ namespace AutoBusLines
 
                 PlacedStop anchorStop = default;
                 int proxyIdx = -1;
+                List<DirectedRoadEdge> entryEdges = null;
+                List<DirectedRoadEdge> exitEdges = null;
                 bool foundStop = false;
 
                 if (_depotFinder.StationToPlatforms.TryGetValue(hub.HubEntity, out var platforms) && platforms.Count > 0)
@@ -844,6 +1164,9 @@ namespace AutoBusLines
                         else if (EntityManager.HasComponent<Game.Common.Owner>(bayEntity))
                             attachedRoad = EntityManager.GetComponentData<Game.Common.Owner>(bayEntity).m_Owner;
 
+                        if (!TryResolveBayPublicAccess(attachedRoad, publicEdgeMap, ctx.NodeOutEdges, nodeInEdges, publicNodes, out var resolvedEntries, out var resolvedExits))
+                            continue;
+
                         anchorStop = new PlacedStop
                         {
                             StopEntity = bayEntity,
@@ -855,6 +1178,8 @@ namespace AutoBusLines
                             IsStationBay = true,
                             IsPreExisting = true
                         };
+                        entryEdges = resolvedEntries;
+                        exitEdges = resolvedExits;
                         proxyIdx = FindNearestRoadStopIndex(ctx, hub.Position, 450f, null);
                         foundStop = true;
                         break;
@@ -880,7 +1205,9 @@ namespace AutoBusLines
                     {
                         Stop = anchorStop,
                         StationPos = hub.Position,
-                        RoadProxyIdx = proxyIdx
+                        RoadProxyIdx = proxyIdx,
+                        EntryEdges = entryEdges,
+                        ExitEdges = exitEdges
                     });
                     usedAnchorPositions.Add(hub.Position);
                     usedStopIds.Add(anchorStop.StopEntity);
@@ -890,7 +1217,18 @@ namespace AutoBusLines
             if (anchors.Count < 2)
                 return;
 
-            log.Info($"PlanHubConnectorLines: Linking {anchors.Count} transit hubs via direct express shuttle loop(s)...");
+            int anchorsWithPortalEdges = 0;
+            int anchorsWithProxy = 0;
+            for (int i = 0; i < anchors.Count; i++)
+            {
+                if (anchors[i].ExitEdges != null && anchors[i].ExitEdges.Count > 0 &&
+                    anchors[i].EntryEdges != null && anchors[i].EntryEdges.Count > 0)
+                    anchorsWithPortalEdges++;
+                if (anchors[i].RoadProxyIdx >= 0)
+                    anchorsWithProxy++;
+            }
+
+            log.Info($"PlanHubConnectorLines: Linking {anchors.Count} transit hubs via direct express shuttle loop(s) (portalAccess={anchorsWithPortalEdges}, roadProxy={anchorsWithProxy})...");
 
             var unvisited = new HashSet<int>();
             for (int i = 0; i < anchors.Count; i++)
@@ -898,6 +1236,12 @@ namespace AutoBusLines
 
             int maxStops = math.max(ABSOLUTE_MIN_STOPS, ctx.MaxStops);
             float maxSearchDist = math.clamp(ctx.MaxRouteLength * 0.8f, 6000f, 20000f);
+
+            int hubLinesCreated = 0;
+            int fwdFailCount = 0;
+            int revFailCount = 0;
+            int lenFailCount = 0;
+            var failSamples = new List<string>();
 
             int startIdx = 0;
             bool seedFromPrevious = false;
@@ -928,19 +1272,27 @@ namespace AutoBusLines
                     foreach (int candIdx in unvisited)
                     {
                         var cand = anchors[candIdx];
-                        float straightDist = math.distance(cur.Stop.Position, cand.Stop.Position);
-                        float legDist = straightDist * 1.35f;
-
-                        if (cur.RoadProxyIdx >= 0 && cand.RoadProxyIdx >= 0)
+                        if (!TryHubAnchorLegLength(ctx, cur, cand, maxSearchDist, out float legDist))
                         {
-                            if (!TryLegLength(ctx, cur.RoadProxyIdx, cand.RoadProxyIdx, maxSearchDist, out float roadDist))
-                                continue;
-                            legDist = roadDist;
+                            fwdFailCount++;
+                            if (failSamples.Count < 4)
+                                failSamples.Add($"{cur.Stop.HubEntity.Index}(exits={cur.ExitEdges?.Count ?? 0},proxy={cur.RoadProxyIdx})->{cand.Stop.HubEntity.Index}(entries={cand.EntryEdges?.Count ?? 0},proxy={cand.RoadProxyIdx}) fwdFail(d={math.distance(cur.StationPos, cand.StationPos):F0}m)");
+                            continue;
                         }
 
-                        float returnEst = math.distance(cand.Stop.Position, anchors[startIdx].Stop.Position) * 1.35f;
-                        if (loopIndices.Count >= ABSOLUTE_MIN_STOPS && (totalLen + legDist + returnEst > ctx.MaxRouteLength))
+                        if (!TryHubAnchorLegLength(ctx, cand, anchors[startIdx], maxSearchDist, out float returnDist))
+                        {
+                            revFailCount++;
+                            if (failSamples.Count < 4)
+                                failSamples.Add($"{cand.Stop.HubEntity.Index}->{anchors[startIdx].Stop.HubEntity.Index} retFail(d={math.distance(cand.StationPos, anchors[startIdx].StationPos):F0}m)");
                             continue;
+                        }
+
+                        if (loopIndices.Count >= ABSOLUTE_MIN_STOPS && (totalLen + legDist + returnDist > ctx.MaxRouteLength))
+                        {
+                            lenFailCount++;
+                            continue;
+                        }
 
                         if (legDist < bestScore)
                         {
@@ -972,20 +1324,17 @@ namespace AutoBusLines
                     tour.Add(anchors[loopIndices[k]].Stop);
                 }
 
-                if (tour.Count == 2)
+                int minHubStops = math.max(ABSOLUTE_MIN_STOPS, math.min(6, ctx.MinStops));
+                if (tour.Count < minHubStops)
                 {
-                    float3 midPoint = (tour[0].Position + tour[1].Position) * 0.5f;
-                    var excludeIds = new HashSet<Entity> { tour[0].StopEntity, tour[1].StopEntity };
-                    int midIdx = FindNearestRoadStopIndex(ctx, midPoint, math.distance(tour[0].Position, tour[1].Position) * 0.65f, excludeIds);
-                    if (midIdx >= 0)
-                    {
-                        tour.Insert(1, ctx.Stops[midIdx]);
-                    }
+                    PadHubConnectorTourToMinStops(ctx, anchors, loopIndices, tour, minHubStops);
                 }
 
                 if (tour.Count >= ABSOLUTE_MIN_STOPS)
                 {
                     AcceptTour(ctx, tour);
+                    ctx.HubConnectorTours.Add(tour);
+                    hubLinesCreated++;
                     for (int k = 0; k < tour.Count; k++)
                     {
                         if (tour[k].IsStationBay)
@@ -1002,13 +1351,399 @@ namespace AutoBusLines
                 startIdx = currentIdx;
                 seedFromPrevious = true;
             }
+
+            if (hubLinesCreated == 0)
+            {
+                log.Warn($"PlanHubConnectorLines: Created 0 hub lines across {anchors.Count} hubs (fwdFail={fwdFailCount}, retFail={revFailCount}, lenFail={lenFailCount}; samples: {string.Join("; ", failSamples)}).");
+            }
         }
 
-        private void PlanStationHubLoops(PlanContext ctx)
+        private bool HasUsableCarLaneOnEdge(Entity edgeEntity)
+        {
+            if (edgeEntity == Entity.Null ||
+                !EntityManager.Exists(edgeEntity) ||
+                EntityManager.HasComponent<Game.Common.Deleted>(edgeEntity) ||
+                !EntityManager.HasBuffer<Game.Net.SubLane>(edgeEntity))
+            {
+                return false;
+            }
+
+            var subLanes = EntityManager.GetBuffer<Game.Net.SubLane>(edgeEntity);
+            for (int i = 0; i < subLanes.Length; i++)
+            {
+                Entity subLane = subLanes[i].m_SubLane;
+                if (subLane == Entity.Null ||
+                    EntityManager.HasComponent<Game.Net.SlaveLane>(subLane) ||
+                    !EntityManager.HasComponent<Game.Net.CarLane>(subLane))
+                {
+                    continue;
+                }
+
+                var carLane = EntityManager.GetComponentData<Game.Net.CarLane>(subLane);
+                if ((carLane.m_Flags & (Game.Net.CarLaneFlags.SideConnection | Game.Net.CarLaneFlags.Forbidden)) != 0)
+                    continue;
+
+                if (EntityManager.HasComponent<PrefabRef>(subLane))
+                {
+                    Entity lp = EntityManager.GetComponentData<PrefabRef>(subLane).m_Prefab;
+                    if (lp != Entity.Null && EntityManager.HasComponent<CarLaneData>(lp))
+                    {
+                        var cld = EntityManager.GetComponentData<CarLaneData>(lp);
+                        if ((cld.m_RoadTypes & Game.Net.RoadTypes.Car) == 0)
+                            continue;
+                        if (cld.m_MaxSize != Game.Vehicles.SizeClass.Undefined &&
+                            (int)cld.m_MaxSize < (int)Game.Vehicles.SizeClass.Large)
+                            continue;
+                    }
+                }
+
+                return true;
+            }
+
+            return false;
+        }
+
+        private static void BuildPublicGraphLookups(
+            PlanContext ctx,
+            out Dictionary<Entity, List<DirectedRoadEdge>> publicEdgeMap,
+            out Dictionary<Entity, List<DirectedRoadEdge>> nodeInEdges,
+            out HashSet<Entity> publicNodes)
+        {
+            publicEdgeMap = new Dictionary<Entity, List<DirectedRoadEdge>>();
+            nodeInEdges = new Dictionary<Entity, List<DirectedRoadEdge>>();
+            publicNodes = new HashSet<Entity>();
+            if (ctx?.NodeOutEdges == null)
+                return;
+
+            foreach (var kv in ctx.NodeOutEdges)
+            {
+                publicNodes.Add(kv.Key);
+                var edgesList = kv.Value;
+                for (int e = 0; e < edgesList.Count; e++)
+                {
+                    var de = edgesList[e];
+                    publicNodes.Add(de.ToNode);
+                    if (!publicEdgeMap.TryGetValue(de.EdgeEntity, out var byEdge))
+                    {
+                        byEdge = new List<DirectedRoadEdge>();
+                        publicEdgeMap[de.EdgeEntity] = byEdge;
+                    }
+                    byEdge.Add(de);
+
+                    if (!nodeInEdges.TryGetValue(de.ToNode, out var inList))
+                    {
+                        inList = new List<DirectedRoadEdge>();
+                        nodeInEdges[de.ToNode] = inList;
+                    }
+                    inList.Add(de);
+                }
+            }
+        }
+
+        private bool TryResolveBayPublicAccess(
+            Entity attachedRoad,
+            Dictionary<Entity, List<DirectedRoadEdge>> publicEdgeMap,
+            Dictionary<Entity, List<DirectedRoadEdge>> nodeOutEdges,
+            Dictionary<Entity, List<DirectedRoadEdge>> nodeInEdges,
+            HashSet<Entity> publicNodes,
+            out List<DirectedRoadEdge> entryEdges,
+            out List<DirectedRoadEdge> exitEdges)
+        {
+            entryEdges = new List<DirectedRoadEdge>();
+            exitEdges = new List<DirectedRoadEdge>();
+
+            if (attachedRoad == Entity.Null ||
+                !EntityManager.Exists(attachedRoad) ||
+                !EntityManager.HasComponent<Edge>(attachedRoad))
+            {
+                return false;
+            }
+
+            if (publicEdgeMap.TryGetValue(attachedRoad, out var directEdges) && directEdges.Count > 0)
+            {
+                for (int i = 0; i < directEdges.Count; i++)
+                {
+                    entryEdges.Add(directEdges[i]);
+                    exitEdges.Add(directEdges[i]);
+                }
+                return true;
+            }
+
+            var startEdge = EntityManager.GetComponentData<Edge>(attachedRoad);
+            bool startOneWay = IsOneWayRoad(attachedRoad, out bool startForwardFlow);
+
+            var exitSeenPublic = new HashSet<(Entity, Entity, Entity)>();
+            var exitVisitedInternal = new HashSet<Entity> { attachedRoad };
+            var exitQueue = new Queue<(Entity EdgeEnt, Entity ToNode)>();
+
+            if (!startOneWay || startForwardFlow)
+                exitQueue.Enqueue((attachedRoad, startEdge.m_End));
+            if (!startOneWay || !startForwardFlow)
+                exitQueue.Enqueue((attachedRoad, startEdge.m_Start));
+
+            while (exitQueue.Count > 0 && exitVisitedInternal.Count <= 32)
+            {
+                var (curEdge, curNode) = exitQueue.Dequeue();
+                if (curNode == Entity.Null || !EntityManager.Exists(curNode))
+                    continue;
+
+                HashSet<(Entity, Entity)> legalAtNode = null;
+                bool hasLegalTable = _legalNodeTurns != null && _legalNodeTurns.TryGetValue(curNode, out legalAtNode) && legalAtNode.Count > 0;
+
+                if (publicNodes.Contains(curNode) && nodeOutEdges != null && nodeOutEdges.TryGetValue(curNode, out var pubOuts))
+                {
+                    for (int p = 0; p < pubOuts.Count; p++)
+                    {
+                        var pubOut = pubOuts[p];
+                        if (hasLegalTable && !legalAtNode.Contains((curEdge, pubOut.EdgeEntity)))
+                            continue;
+
+                        var key = (pubOut.EdgeEntity, pubOut.FromNode, pubOut.ToNode);
+                        if (exitSeenPublic.Add(key))
+                            exitEdges.Add(pubOut);
+                    }
+                }
+
+                if (!EntityManager.HasBuffer<ConnectedEdge>(curNode))
+                    continue;
+
+                var connEdges = EntityManager.GetBuffer<ConnectedEdge>(curNode);
+                for (int c = 0; c < connEdges.Length; c++)
+                {
+                    Entity nextEdge = connEdges[c].m_Edge;
+                    if (nextEdge == curEdge ||
+                        exitVisitedInternal.Contains(nextEdge) ||
+                        publicEdgeMap.ContainsKey(nextEdge) ||
+                        !EntityManager.Exists(nextEdge) ||
+                        EntityManager.HasComponent<Game.Common.Deleted>(nextEdge) ||
+                        !EntityManager.HasComponent<Edge>(nextEdge) ||
+                        !HasUsableCarLaneOnEdge(nextEdge))
+                    {
+                        continue;
+                    }
+
+                    var nextEdgeComp = EntityManager.GetComponentData<Edge>(nextEdge);
+                    bool oneWay = IsOneWayRoad(nextEdge, out bool forwardFlow);
+                    Entity nextTo = Entity.Null;
+                    if (nextEdgeComp.m_Start == curNode && (!oneWay || forwardFlow))
+                        nextTo = nextEdgeComp.m_End;
+                    else if (nextEdgeComp.m_End == curNode && (!oneWay || !forwardFlow))
+                        nextTo = nextEdgeComp.m_Start;
+                    else
+                        continue;
+
+                    if (hasLegalTable && !legalAtNode.Contains((curEdge, nextEdge)))
+                        continue;
+
+                    exitVisitedInternal.Add(nextEdge);
+                    exitQueue.Enqueue((nextEdge, nextTo));
+                }
+            }
+
+            if (exitEdges.Count == 0)
+                return false;
+
+            var entrySeenPublic = new HashSet<(Entity, Entity, Entity)>();
+            var entryVisitedInternal = new HashSet<Entity> { attachedRoad };
+            var entryQueue = new Queue<(Entity EdgeEnt, Entity FromNode)>();
+
+            if (!startOneWay || startForwardFlow)
+                entryQueue.Enqueue((attachedRoad, startEdge.m_Start));
+            if (!startOneWay || !startForwardFlow)
+                entryQueue.Enqueue((attachedRoad, startEdge.m_End));
+
+            while (entryQueue.Count > 0 && entryVisitedInternal.Count <= 32)
+            {
+                var (curEdge, curNode) = entryQueue.Dequeue();
+                if (curNode == Entity.Null || !EntityManager.Exists(curNode))
+                    continue;
+
+                HashSet<(Entity, Entity)> legalAtNode = null;
+                bool hasLegalTable = _legalNodeTurns != null && _legalNodeTurns.TryGetValue(curNode, out legalAtNode) && legalAtNode.Count > 0;
+
+                if (publicNodes.Contains(curNode) && nodeInEdges != null && nodeInEdges.TryGetValue(curNode, out var pubIns))
+                {
+                    for (int p = 0; p < pubIns.Count; p++)
+                    {
+                        var pubIn = pubIns[p];
+                        if (hasLegalTable && !legalAtNode.Contains((pubIn.EdgeEntity, curEdge)))
+                            continue;
+
+                        var key = (pubIn.EdgeEntity, pubIn.FromNode, pubIn.ToNode);
+                        if (entrySeenPublic.Add(key))
+                            entryEdges.Add(pubIn);
+                    }
+                }
+
+                if (!EntityManager.HasBuffer<ConnectedEdge>(curNode))
+                    continue;
+
+                var connEdges = EntityManager.GetBuffer<ConnectedEdge>(curNode);
+                for (int c = 0; c < connEdges.Length; c++)
+                {
+                    Entity prevEdge = connEdges[c].m_Edge;
+                    if (prevEdge == curEdge ||
+                        entryVisitedInternal.Contains(prevEdge) ||
+                        publicEdgeMap.ContainsKey(prevEdge) ||
+                        !EntityManager.Exists(prevEdge) ||
+                        EntityManager.HasComponent<Game.Common.Deleted>(prevEdge) ||
+                        !EntityManager.HasComponent<Edge>(prevEdge) ||
+                        !HasUsableCarLaneOnEdge(prevEdge))
+                    {
+                        continue;
+                    }
+
+                    var prevEdgeComp = EntityManager.GetComponentData<Edge>(prevEdge);
+                    bool oneWay = IsOneWayRoad(prevEdge, out bool forwardFlow);
+                    Entity prevFrom = Entity.Null;
+                    if (prevEdgeComp.m_End == curNode && (!oneWay || forwardFlow))
+                        prevFrom = prevEdgeComp.m_Start;
+                    else if (prevEdgeComp.m_Start == curNode && (!oneWay || !forwardFlow))
+                        prevFrom = prevEdgeComp.m_End;
+                    else
+                        continue;
+
+                    if (hasLegalTable && !legalAtNode.Contains((prevEdge, curEdge)))
+                        continue;
+
+                    entryVisitedInternal.Add(prevEdge);
+                    entryQueue.Enqueue((prevEdge, prevFrom));
+                }
+            }
+
+            return entryEdges.Count > 0 && exitEdges.Count > 0;
+        }
+
+        private bool TryHubAnchorLegLength(PlanContext ctx, HubAnchor from, HubAnchor to, float maxSearchDist, out float bestDist)
+        {
+            bestDist = float.MaxValue;
+            if (from.Stop.HubEntity != Entity.Null && from.Stop.HubEntity == to.Stop.HubEntity)
+                return false;
+
+            if (from.ExitEdges != null && from.ExitEdges.Count > 0 &&
+                to.EntryEdges != null && to.EntryEdges.Count > 0)
+            {
+                bool found = false;
+                for (int i = 0; i < from.ExitEdges.Count; i++)
+                {
+                    var ea = from.ExitEdges[i];
+                    for (int j = 0; j < to.EntryEdges.Count; j++)
+                    {
+                        var eb = to.EntryEdges[j];
+                        float candidateDist;
+                        if (ea.EdgeEntity == eb.EdgeEntity && ea.FromNode == eb.FromNode)
+                        {
+                            candidateDist = ea.Length;
+                        }
+                        else
+                        {
+                            var path = FindShortestRoadPath(ea.ToNode, eb.FromNode, ea.TangentAtTo, ctx.NodeOutEdges, ctx.NodePositions, maxSearchDist, false, eb.TangentAtFrom, ea.EdgeEntity, eb.EdgeEntity);
+                            if (path == null)
+                                continue;
+                            candidateDist = ea.Length + PathLength(path) + eb.Length;
+                        }
+
+                        if (!found || candidateDist < bestDist)
+                        {
+                            bestDist = candidateDist;
+                            found = true;
+                        }
+                    }
+                }
+
+                return found;
+            }
+
+            if (from.RoadProxyIdx >= 0 && to.RoadProxyIdx >= 0)
+            {
+                return TryLegLength(ctx, from.RoadProxyIdx, to.RoadProxyIdx, maxSearchDist, out bestDist);
+            }
+
+            return false;
+        }
+
+        private bool TryDirectedEdgeToStopLeg(
+            PlanContext ctx,
+            List<DirectedRoadEdge> exitEdges,
+            int stopCtxIdx,
+            float maxSearchDist,
+            out float bestDist)
+        {
+            bestDist = float.MaxValue;
+            if (exitEdges == null || exitEdges.Count == 0 || !ctx.HasEdge[stopCtxIdx])
+                return false;
+
+            var targetEdge = ctx.StopEdge[stopCtxIdx];
+            bool found = false;
+            for (int i = 0; i < exitEdges.Count; i++)
+            {
+                var ea = exitEdges[i];
+                float candidateDist;
+                if (ea.EdgeEntity == targetEdge.EdgeEntity && ea.FromNode == targetEdge.FromNode)
+                {
+                    candidateDist = ea.Length;
+                }
+                else
+                {
+                    var path = FindShortestRoadPath(ea.ToNode, targetEdge.FromNode, ea.TangentAtTo, ctx.NodeOutEdges, ctx.NodePositions, maxSearchDist, false, targetEdge.TangentAtFrom, ea.EdgeEntity, targetEdge.EdgeEntity);
+                    if (path == null)
+                        continue;
+                    candidateDist = ea.Length + PathLength(path) + targetEdge.Length;
+                }
+
+                if (!found || candidateDist < bestDist)
+                {
+                    bestDist = candidateDist;
+                    found = true;
+                }
+            }
+            return found;
+        }
+
+        private bool TryStopToDirectedEdgeLeg(
+            PlanContext ctx,
+            int stopCtxIdx,
+            List<DirectedRoadEdge> entryEdges,
+            float maxSearchDist,
+            out float bestDist)
+        {
+            bestDist = float.MaxValue;
+            if (entryEdges == null || entryEdges.Count == 0 || !ctx.HasEdge[stopCtxIdx])
+                return false;
+
+            var startEdge = ctx.StopEdge[stopCtxIdx];
+            bool found = false;
+            for (int i = 0; i < entryEdges.Count; i++)
+            {
+                var eb = entryEdges[i];
+                float candidateDist;
+                if (startEdge.EdgeEntity == eb.EdgeEntity && startEdge.FromNode == eb.FromNode)
+                {
+                    candidateDist = eb.Length;
+                }
+                else
+                {
+                    var path = FindShortestRoadPath(startEdge.ToNode, eb.FromNode, startEdge.TangentAtTo, ctx.NodeOutEdges, ctx.NodePositions, maxSearchDist, false, eb.TangentAtFrom, startEdge.EdgeEntity, eb.EdgeEntity);
+                    if (path == null)
+                        continue;
+                    candidateDist = startEdge.Length + PathLength(path) + eb.Length;
+                }
+
+                if (!found || candidateDist < bestDist)
+                {
+                    bestDist = candidateDist;
+                    found = true;
+                }
+            }
+            return found;
+        }
+
+        private void PlanStationHubLoops(PlanContext ctx, int minStopFloor = -1)
         {
             if (_depotFinder == null || _depotFinder.BusStations.Length == 0)
                 return;
 
+            BuildPublicGraphLookups(ctx, out var publicEdgeMap, out var nodeInEdges, out var publicNodes);
             int stationCount = _depotFinder.BusStations.Length;
             log.Info($"PlanStationHubLoops: Planning dedicated bus terminal lines for {stationCount} bus stations...");
 
@@ -1071,13 +1806,17 @@ namespace AutoBusLines
                 float maxStationRadius = math.min(2500f, ctx.MaxRouteLength * 0.30f);
                 var candidateStops = new List<PlacedStop>();
                 var candidateSet = new HashSet<Entity>();
+                var stationUsedStops = new HashSet<Entity>();
+                int unservedNearbyCount = 0;
 
                 for (int i = 0; i < ctx.Stops.Count; i++)
                 {
                     var stop = ctx.Stops[i];
-                    if (ctx.Served.Contains(stop.StopEntity) || candidateSet.Contains(stop.StopEntity))
+                    if (stop.IsStationBay || !ctx.HasEdge[i] || candidateSet.Contains(stop.StopEntity))
                         continue;
-                    if (!ctx.HasEdge[i])
+
+                    ctx.StopUseCount.TryGetValue(stop.StopEntity, out int useCount);
+                    if (useCount >= 3)
                         continue;
 
                     float dist = math.distance(stop.Position, stationPos);
@@ -1085,6 +1824,8 @@ namespace AutoBusLines
                     {
                         candidateStops.Add(stop);
                         candidateSet.Add(stop.StopEntity);
+                        if (!ctx.Served.Contains(stop.StopEntity))
+                            unservedNearbyCount++;
                     }
                 }
 
@@ -1101,15 +1842,21 @@ namespace AutoBusLines
                     }
                 }
 
-                int minHubStops = math.max(4, ctx.MinStops);
-                if (candidateStops.Count < minHubStops - 1)
+                int effectiveMin = minStopFloor >= 0 ? minStopFloor : ctx.MinStops;
+                int minHubStops = math.max(4, effectiveMin);
+                if (candidateStops.Count < minHubStops - 1 || unservedNearbyCount == 0)
                 {
-                    log.Info($"PlanStationHubLoops: Bus Station {stationEntity.Index} at {stationPos} has only {candidateStops.Count} nearby stops within {maxStationRadius:F0}m (need {minHubStops - 1}); skipping dedicated lines.");
+                    log.Info($"PlanStationHubLoops: Bus Station {stationEntity.Index} at {stationPos} has only {candidateStops.Count} shareable/{unservedNearbyCount} unserved nearby stops within {maxStationRadius:F0}m (need {minHubStops - 1}); skipping dedicated lines.");
                     continue;
                 }
 
-                // Sort candidate stops by proximity to the station
-                candidateStops.Sort((a, b) => math.distance(a.Position, stationPos).CompareTo(math.distance(b.Position, stationPos)));
+                // Sort candidate stops prioritizing unserved stops near the station, then nearby shared stops
+                candidateStops.Sort((a, b) =>
+                {
+                    float sa = math.distance(a.Position, stationPos) + (ctx.Served.Contains(a.StopEntity) ? 1000f : 0f);
+                    float sb = math.distance(b.Position, stationPos) + (ctx.Served.Contains(b.StopEntity) ? 1000f : 0f);
+                    return sa.CompareTo(sb);
+                });
 
                 int bayIndex = 0;
                 int stationLinesCreated = 0;
@@ -1119,105 +1866,210 @@ namespace AutoBusLines
                     var bay = platformStops[bayIndex];
                     bayIndex++;
 
-                    // Leave Hub Connector bay dedicated when this station has additional unused platform bays
-                    if (platformStops.Count > 1 && ctx.ReservedPlatformBays.Contains(bay.StopEntity))
+                    // Skip bays already assigned a line in an earlier pass, and leave Hub Connector bays dedicated when unused bays exist
+                    if (ctx.Served.Contains(bay.StopEntity) ||
+                        (platformStops.Count > 1 && ctx.ReservedPlatformBays.Contains(bay.StopEntity)))
                         continue;
 
-                    // Sort remaining candidates by proximity to the station
-                    candidateStops.Sort((a, b) => math.distance(a.Position, stationPos).CompareTo(math.distance(b.Position, stationPos)));
+                    bool hasBayAccess = TryResolveBayPublicAccess(bay.RoadEntity, publicEdgeMap, ctx.NodeOutEdges, nodeInEdges, publicNodes, out var bayEntries, out var bayExits);
 
-                    var tour = new List<PlacedStop>();
-                    tour.Add(bay);
-
-                    var tourSet = new HashSet<Entity>();
-
-                    // Pick the closest unserved candidate stop as the first stop after leaving the station
-                    var firstStop = candidateStops[0];
-                    tour.Add(firstStop);
-                    tourSet.Add(firstStop.StopEntity);
-
-                    int currentCtxIdx = ctx.StopIndex[firstStop.StopEntity];
-                    float3 currentPos = firstStop.Position;
-                    float totalRoadDist = math.distance(bay.Position, firstStop.Position) * 1.35f;
-
-                    int maxStopsForThisTour = math.min(ctx.MaxStops - 1, candidateStops.Count);
-
-                    for (int step = 1; step < maxStopsForThisTour; step++)
+                    candidateStops.Sort((a, b) =>
                     {
-                        int bestIdx = -1;
-                        float bestLegDist = float.MaxValue;
+                        float sa = math.distance(a.Position, stationPos) +
+                                   (ctx.Served.Contains(a.StopEntity) ? 900f : 0f) +
+                                   (stationUsedStops.Contains(a.StopEntity) ? 700f : 0f);
+                        float sb = math.distance(b.Position, stationPos) +
+                                   (ctx.Served.Contains(b.StopEntity) ? 900f : 0f) +
+                                   (stationUsedStops.Contains(b.StopEntity) ? 700f : 0f);
+                        return sa.CompareTo(sb);
+                    });
 
-                        for (int c = 0; c < candidateStops.Count; c++)
+                    List<PlacedStop> bestTour = null;
+                    HashSet<Entity> bestTourSet = null;
+                    float bestFinalLength = 0f;
+                    int maxBestStops = 0;
+                    int returnFailures = 0;
+                    int maxFirstStopTries = math.min(candidateStops.Count, 8);
+
+                    for (int startCandIdx = 0; startCandIdx < maxFirstStopTries; startCandIdx++)
+                    {
+                        var firstStop = candidateStops[startCandIdx];
+                        if (math.distance(bay.Position, firstStop.Position) > 1000f)
+                            break;
+
+                        int firstCandCtxIdx = ctx.StopIndex[firstStop.StopEntity];
+                        float bayToFirstDist = math.distance(bay.Position, firstStop.Position) * 1.35f;
+                        if (hasBayAccess && !TryDirectedEdgeToStopLeg(ctx, bayExits, firstCandCtxIdx, 2500f, out bayToFirstDist))
+                            continue;
+
+                        var tour = new List<PlacedStop> { bay };
+                        var stepDists = new List<float>();
+                        var stepEdges = new List<List<DirectedRoadEdge>>();
+                        var tourSet = new HashSet<Entity>();
+
+                        tour.Add(firstStop);
+                        tourSet.Add(firstStop.StopEntity);
+
+                        int currentCtxIdx = firstCandCtxIdx;
+                        float3 currentPos = firstStop.Position;
+                        float totalRoadDist = bayToFirstDist;
+
+                        int maxStopsForThisTour = math.min(ctx.MaxStops - 1, candidateStops.Count);
+
+                        for (int step = 1; step < maxStopsForThisTour; step++)
                         {
-                            var cand = candidateStops[c];
-                            if (tourSet.Contains(cand.StopEntity))
-                                continue;
+                            int bestIdx = -1;
+                            float bestLegDist = float.MaxValue;
+                            float bestEffectiveScore = float.MaxValue;
+                            List<DirectedRoadEdge> bestLegEdges = null;
+                            List<DirectedRoadEdge> prevStepEdges = stepEdges.Count > 0 ? stepEdges[stepEdges.Count - 1] : null;
 
-                            float straightDist = math.distance(currentPos, cand.Position);
-                            if (straightDist > 2000f || straightDist >= bestLegDist)
-                                continue;
-
-                            if (!ctx.StopIndex.TryGetValue(cand.StopEntity, out int candCtxIdx))
-                                continue;
-
-                            // Calculate real driving distance along the road network in the legal travel direction
-                            if (!TryLegLength(ctx, currentCtxIdx, candCtxIdx, 2500f, out float legDist))
-                                continue;
-
-                            if (legDist < bestLegDist)
+                            for (int c = 0; c < candidateStops.Count; c++)
                             {
-                                bestLegDist = legDist;
-                                bestIdx = c;
+                                var cand = candidateStops[c];
+                                if (tourSet.Contains(cand.StopEntity))
+                                    continue;
+
+                                float straightDist = math.distance(currentPos, cand.Position);
+                                if (straightDist > 2000f || straightDist >= bestEffectiveScore)
+                                    continue;
+
+                                if (!ctx.StopIndex.TryGetValue(cand.StopEntity, out int candCtxIdx))
+                                    continue;
+
+                                // Calculate real driving distance along the road network in the legal travel direction
+                                if (!TryLegWithEdges(ctx, currentCtxIdx, candCtxIdx, 2500f, out float legDist, out var legEdges))
+                                    continue;
+
+                                if (IsImmediateStopReversal(ctx, currentCtxIdx, candCtxIdx) ||
+                                    HasSelfOutAndBackReversal(legEdges) ||
+                                    (prevStepEdges != null && HasOutAndBackEdgeReversal(prevStepEdges, legEdges)))
+                                {
+                                    continue;
+                                }
+
+                                ctx.StopUseCount.TryGetValue(cand.StopEntity, out int candUseCount);
+                                float penalty = (ctx.Served.Contains(cand.StopEntity) ? (700f + candUseCount * 350f) : 0f) +
+                                                (stationUsedStops.Contains(cand.StopEntity) ? 600f : 0f) +
+                                                GetStopLegReversalPenalty(ctx, currentCtxIdx, candCtxIdx, legDist);
+                                float effectiveScore = legDist + penalty;
+
+                                if (effectiveScore < bestEffectiveScore)
+                                {
+                                    bestEffectiveScore = effectiveScore;
+                                    bestLegDist = legDist;
+                                    bestIdx = c;
+                                    bestLegEdges = legEdges;
+                                }
                             }
+
+                            if (bestIdx < 0)
+                                break;
+
+                            var chosen = candidateStops[bestIdx];
+
+                            // Estimated distance from chosen stop back to the station platform bay
+                            float returnDistEst = math.distance(chosen.Position, bay.Position) * 1.35f;
+
+                            // Check if adding this stop would push the total route length beyond MaxRouteLength
+                            if (tour.Count >= minHubStops && (totalRoadDist + bestLegDist + returnDistEst > ctx.MaxRouteLength))
+                            {
+                                break;
+                            }
+
+                            tour.Add(chosen);
+                            stepDists.Add(bestLegDist);
+                            stepEdges.Add(bestLegEdges);
+                            tourSet.Add(chosen.StopEntity);
+                            totalRoadDist += bestLegDist;
+
+                            currentPos = chosen.Position;
+                            currentCtxIdx = ctx.StopIndex[chosen.StopEntity];
                         }
 
-                        if (bestIdx < 0)
-                            break;
+                        if (tour.Count > maxBestStops)
+                            maxBestStops = tour.Count;
 
-                        var chosen = candidateStops[bestIdx];
-
-                        // Estimated distance from chosen stop back to the station platform bay
-                        float returnDistEst = math.distance(chosen.Position, bay.Position) * 1.35f;
-
-                        // Check if adding this stop would push the total route length beyond MaxRouteLength
-                        if (tour.Count >= math.max(4, ctx.MinStops) && (totalRoadDist + bestLegDist + returnDistEst > ctx.MaxRouteLength))
+                        if (tour.Count >= minHubStops)
                         {
-                            break;
+                            int firstCtxIdx = ctx.StopIndex[firstStop.StopEntity];
+                            bool closed = false;
+                            while (tour.Count >= minHubStops)
+                            {
+                                int tailIdx = ctx.StopIndex[tour[tour.Count - 1].StopEntity];
+                                float returnLegDist = 0f;
+                                bool canClose;
+                                if (hasBayAccess && bayEntries.Count > 0)
+                                {
+                                    canClose = TryStopToDirectedEdgeLeg(ctx, tailIdx, bayEntries, 4500f, out returnLegDist);
+                                }
+                                else
+                                {
+                                    canClose = TryLegWithEdges(ctx, tailIdx, firstCtxIdx, 4500f, out returnLegDist, out var returnEdges) &&
+                                               !IsImmediateStopReversal(ctx, tailIdx, firstCtxIdx) &&
+                                               !HasSelfOutAndBackReversal(returnEdges) &&
+                                               (stepEdges.Count == 0 || !HasOutAndBackEdgeReversal(stepEdges[stepEdges.Count - 1], returnEdges));
+                                }
+                                if (canClose && (totalRoadDist + returnLegDist <= ctx.MaxRouteLength || tour.Count == minHubStops))
+                                {
+                                    bestTour = tour;
+                                    bestTourSet = tourSet;
+                                    bestFinalLength = totalRoadDist + returnLegDist;
+                                    closed = true;
+                                    break;
+                                }
+
+                                var popped = tour[tour.Count - 1];
+                                tour.RemoveAt(tour.Count - 1);
+                                tourSet.Remove(popped.StopEntity);
+                                if (stepDists.Count > 0)
+                                {
+                                    totalRoadDist -= stepDists[stepDists.Count - 1];
+                                    stepDists.RemoveAt(stepDists.Count - 1);
+                                }
+                                if (stepEdges.Count > 0)
+                                {
+                                    stepEdges.RemoveAt(stepEdges.Count - 1);
+                                }
+                            }
+
+                            if (closed)
+                                break;
+
+                            returnFailures++;
                         }
-
-                        tour.Add(chosen);
-                        tourSet.Add(chosen.StopEntity);
-                        totalRoadDist += bestLegDist;
-
-                        currentPos = chosen.Position;
-                        currentCtxIdx = ctx.StopIndex[chosen.StopEntity];
                     }
 
-                    if (tour.Count >= minHubStops)
+                    bool hasDistinctStopForStation = false;
+                    if (bestTourSet != null)
                     {
-                        // Verify that the bus can return from the last stop towards the station vicinity
-                        int firstCtxIdx = ctx.StopIndex[firstStop.StopEntity];
-                        if (!TryLegLength(ctx, currentCtxIdx, firstCtxIdx, 4500f, out float returnLegDist))
+                        foreach (var st in bestTourSet)
                         {
-                            log.Info($"PlanStationHubLoops: Skipping Station Line candidate for Bus Station {stationEntity.Index} because last stop {tour[tour.Count - 1].StopEntity.Index} cannot pathfind back towards the station entrance.");
-                            break;
+                            if (!stationUsedStops.Contains(st))
+                            {
+                                hasDistinctStopForStation = true;
+                                break;
+                            }
                         }
+                    }
 
-                        // Calculate final total road length (including return to station)
-                        float finalLength = totalRoadDist + returnLegDist;
-
-                        AcceptTour(ctx, tour);
+                    if (bestTour != null && hasDistinctStopForStation)
+                    {
+                        AcceptTour(ctx, bestTour);
                         ctx.Served.Add(bay.StopEntity);
 
-                        // Remove chosen stops from candidate pool
-                        candidateStops.RemoveAll(s => tourSet.Contains(s.StopEntity));
+                        // Mark station usage and retire only stops at the sharing cap so subsequent bays share trunks if needed
+                        foreach (var st in bestTourSet)
+                            stationUsedStops.Add(st);
+                        candidateStops.RemoveAll(s => ctx.StopUseCount.TryGetValue(s.StopEntity, out int uc) && uc >= 3);
 
                         stationLinesCreated++;
                         totalStationLines++;
-                        log.Info($"PlanStationHubLoops: Created Station Line #{ctx.Tours.Count} for Bus Station {stationEntity.Index} with {tour.Count} stops (Bay {bay.StopEntity.Index} as Origin/Terminal, Est. Road Length: {finalLength / 1000f:F1} km).");
+                        log.Info($"PlanStationHubLoops: Created Station Line #{ctx.Tours.Count} for Bus Station {stationEntity.Index} with {bestTour.Count} stops (Bay {bay.StopEntity.Index} as Origin/Terminal, Est. Road Length: {bestFinalLength / 1000f:F1} km).");
                     }
                     else
                     {
+                        log.Info($"PlanStationHubLoops: Bus Station {stationEntity.Index} bay {bay.StopEntity.Index} could not form >= {minHubStops} stop line (candidates={candidateStops.Count}, bestChain={maxBestStops}, returnFails={returnFailures}).");
                         break;
                     }
                 }
@@ -1233,11 +2085,11 @@ namespace AutoBusLines
         // Phase A: paired arterial couplets (two parallel corridors joined into one loop)
         // ------------------------------------------------------------------
 
-        private void PlanTrunkCouplets(PlanContext ctx)
+        private void PlanTrunkCouplets(PlanContext ctx, int minStopFloor = -1)
         {
-            var used = new HashSet<int>();
+            var used = ctx.UsedCorridors ?? new HashSet<int>();
             var corridors = ctx.Corridors;
-            int minPairStops = math.max(ABSOLUTE_MIN_STOPS, ctx.MinStops);
+            int minPairStops = math.max(ABSOLUTE_MIN_STOPS, minStopFloor >= 0 ? minStopFloor : ctx.MinStops);
 
             var stopCounts = new int[corridors.Count];
             for (int c = 0; c < corridors.Count; c++)
@@ -1368,7 +2220,7 @@ namespace AutoBusLines
         // Phase B: out-and-back loops along a single two-way corridor
         // ------------------------------------------------------------------
 
-        private void PlanSingleCorridorLoops(PlanContext ctx)
+        private void PlanSingleCorridorLoops(PlanContext ctx, int minStopFloor = -1)
         {
             var used = ctx.UsedCorridors;
             var corridors = ctx.Corridors;
@@ -1421,8 +2273,8 @@ namespace AutoBusLines
                     continue;
 
                 var tour = BuildTourFromRoadCycle(cycle, ctx.EdgeForwardStops, ctx.EdgeBackwardStops, ctx.MaxStops);
-                // Corridors with fewer than MinStops are left for neighbourhood feeder chaining (Phase C).
-                int minSingleStops = math.max(ABSOLUTE_MIN_STOPS, ctx.MinStops);
+                // Corridors with fewer than minSingleStops are left for neighbourhood feeder chaining (Phase C).
+                int minSingleStops = math.max(ABSOLUTE_MIN_STOPS, minStopFloor >= 0 ? minStopFloor : ctx.MinStops);
                 if (tour.Count >= minSingleStops && len / tour.Count <= MAX_AVG_STOP_SPACING)
                 {
                     AcceptTour(ctx, tour);
@@ -1436,7 +2288,7 @@ namespace AutoBusLines
         // Phase C: neighbourhood feeder loops (nearest-next-stop chains that close back to the start)
         // ------------------------------------------------------------------
 
-        private void PlanFeederLoops(PlanContext ctx)
+        private void PlanFeederLoops(PlanContext ctx, int minStopFloor = -1)
         {
             var stops = ctx.Stops;
             int maxChain = math.max(ABSOLUTE_MIN_STOPS, ctx.MaxStops);
@@ -1467,60 +2319,13 @@ namespace AutoBusLines
 
                 for (int step = 0; step < maxChain - 1; step++)
                 {
-                    float3 curPos;
-                    if (!ctx.NodePositions.TryGetValue(currNode, out curPos))
-                        break;
-
-                    // Candidates sorted by straight-line distance to their entry node; that distance is a lower
-                    // bound on the drive, so once it exceeds the best path found we can stop looking.
-                    var cands = new List<StopCandidate>();
-                    for (int c = 0; c < stops.Count; c++)
+                    if (!SelectNextLoopChainStop(
+                            ctx, currNode, currHeading, currEdge.EdgeEntity, seedFromPos, length,
+                            3000f, chainStops,
+                            out int bestIdx, out float bestCost, out List<DirectedRoadEdge> bestPath))
                     {
-                        if (!ctx.HasEdge[c])
-                            continue;
-                        float lb = math.distance(curPos, ctx.StopFromPos[c]);
-                        if (lb > 3000f)
-                            continue;
-                        var cs = stops[c];
-                        if (ctx.Served.Contains(cs.StopEntity) || chainStops.Contains(cs.StopEntity))
-                            continue;
-                        cands.Add(new StopCandidate { Bound = lb, Index = c });
-                    }
-                    cands.Sort((a, b) => a.Bound.CompareTo(b.Bound));
-
-                    int bestIdx = -1;
-                    float bestCost = float.MaxValue;
-                    List<DirectedRoadEdge> bestPath = null;
-
-                    for (int k = 0; k < cands.Count; k++)
-                    {
-                        if (cands[k].Bound >= bestCost)
-                            break;
-
-                        int c = cands[k].Index;
-                        var cd = ctx.StopEdge[c];
-
-                        // Keep room in the length budget for this leg plus (at least) the straight way home
-                        float3 toPos;
-                        float homeLb = ctx.NodePositions.TryGetValue(cd.ToNode, out toPos) ? math.distance(toPos, seedFromPos) : 0f;
-                        if (length + cands[k].Bound + cd.Length + homeLb > ctx.MaxRouteLength)
-                            continue;
-
-                        var path = FindShortestRoadPath(currNode, cd.FromNode, currHeading, ctx.NodeOutEdges, ctx.NodePositions, 4000f, false, cd.TangentAtFrom, currEdge.EdgeEntity, cd.EdgeEntity);
-                        if (path == null)
-                            continue;
-
-                        float pathLen = PathLength(path);
-                        if (pathLen < bestCost)
-                        {
-                            bestCost = pathLen;
-                            bestIdx = c;
-                            bestPath = path;
-                        }
-                    }
-
-                    if (bestIdx < 0)
                         break;
+                    }
 
                     var leg = new List<DirectedRoadEdge>(bestPath);
                     leg.Add(ctx.StopEdge[bestIdx]);
@@ -1575,7 +2380,7 @@ namespace AutoBusLines
                 }
 
                 var tour = BuildTourFromRoadCycle(acceptedCycle, ctx.EdgeForwardStops, ctx.EdgeBackwardStops, ctx.MaxStops);
-                int minFeederStops = math.max(ABSOLUTE_MIN_STOPS, ctx.MinStops);
+                int minFeederStops = math.max(ABSOLUTE_MIN_STOPS, minStopFloor >= 0 ? minStopFloor : ctx.MinStops);
                 if (tour.Count >= minFeederStops)
                 {
                     AcceptTour(ctx, tour);
@@ -1627,15 +2432,20 @@ namespace AutoBusLines
                 for (int ti = 0; ti < ctx.Tours.Count; ti++)
                 {
                     var tour = ctx.Tours[ti];
-                    if (tour.Count >= ctx.MaxStops + 2)
+                    if (tour.Count >= ctx.MaxStops + 2 || IsHubConnectorExpressTour(ctx, tour))
                         continue;
 
                     int at = FindSameEdgeInsertIndex(ctx, tour, s);
                     if (at < 0)
                         continue;
 
+                    if (tour.Count > 0 && tour[0].IsStationBay && at == 0)
+                        at = 1;
+
                     tour.Insert(at, stop);
                     ctx.Served.Add(stop.StopEntity);
+                    ctx.StopUseCount.TryGetValue(stop.StopEntity, out int prevUse);
+                    ctx.StopUseCount[stop.StopEntity] = prevUse + 1;
                     break;
                 }
             }
@@ -1645,7 +2455,7 @@ namespace AutoBusLines
         // Phase E: leftover stops get a tiny loop of their own
         // ------------------------------------------------------------------
 
-        private void PlanResidualLoops(PlanContext ctx)
+        private void PlanResidualLoops(PlanContext ctx, int minStopFloor = -1)
         {
             for (int s = 0; s < ctx.Stops.Count; s++)
             {
@@ -1667,7 +2477,7 @@ namespace AutoBusLines
                     continue;
 
                 var tour = BuildTourFromRoadCycle(cycle, ctx.EdgeForwardStops, ctx.EdgeBackwardStops, ctx.MaxStops);
-                int minResidualStops = math.max(ABSOLUTE_MIN_STOPS, ctx.MinStops);
+                int minResidualStops = math.max(ABSOLUTE_MIN_STOPS, minStopFloor >= 0 ? minStopFloor : ctx.MinStops);
                 if (tour.Count >= minResidualStops)
                 {
                     AcceptTour(ctx, tour);
@@ -1676,89 +2486,243 @@ namespace AutoBusLines
             }
         }
 
-        // Dissolves undersized tours (< MinStops), absorbing their stops into nearby tours when possible
-        private void ConsolidateSmallTours(PlanContext ctx)
+        // Dissolves undersized tours (< minStopFloor), iteratively absorbing their stops into nearby tours when possible
+        private void ConsolidateSmallTours(PlanContext ctx, int minStopFloor = -1)
         {
-            int minAllowed = math.max(ABSOLUTE_MIN_STOPS, ctx.MinStops);
+            int minAllowed = math.max(ABSOLUTE_MIN_STOPS, minStopFloor >= 0 ? minStopFloor : ctx.MinStops);
+            const int CONSOLIDATION_SHORTLIST = 6;
+            float routeLengthLimit = ctx.MaxRouteLength * 1.35f;
+            var retainedTours = new HashSet<List<PlacedStop>>();
 
-            for (int ti = ctx.Tours.Count - 1; ti >= 0; ti--)
+            for (int pass = 0; pass < 2; pass++)
             {
-                var tour = ctx.Tours[ti];
-                if (tour.Count >= minAllowed)
-                    continue;
+                bool dissolvedAny = false;
 
-                // Never dissolve a station terminal line
-                if (tour.Count > 0 && tour[0].HubEntity != Entity.Null)
-                    continue;
-
-                bool allAbsorbed = true;
-                for (int s = 0; s < tour.Count; s++)
+                // Pick smallest undersized non-terminal / non-hub-express tour first each time
+                var smallIndices = new List<int>();
+                for (int ti = 0; ti < ctx.Tours.Count; ti++)
                 {
-                    var stop = tour[s];
-
-                    int bestTourIdx = -1;
-                    int bestInsertPos = -1;
-                    float bestDetour = float.MaxValue;
-
-                    for (int o = 0; o < ctx.Tours.Count; o++)
+                    var tour = ctx.Tours[ti];
+                    if (tour.Count < minAllowed &&
+                        !retainedTours.Contains(tour) &&
+                        !IsHubConnectorExpressTour(ctx, tour) &&
+                        !(tour.Count > 0 && tour[0].IsStationBay))
                     {
-                        if (o == ti)
-                            continue;
-                        var other = ctx.Tours[o];
-                        if (other.Count >= ctx.MaxStops)
-                            continue;
+                        smallIndices.Add(ti);
+                    }
+                }
+                smallIndices.Sort((a, b) => ctx.Tours[a].Count.CompareTo(ctx.Tours[b].Count));
 
-                        // Do not dump external stops into station terminal lines
-                        if (other.Count > 0 && other[0].HubEntity != Entity.Null)
-                            continue;
+                var dissolvedSet = new HashSet<int>();
+                for (int idx = 0; idx < smallIndices.Count; idx++)
+                {
+                    int ti = smallIndices[idx];
+                    if (dissolvedSet.Contains(ti))
+                        continue;
 
-                        int on = other.Count;
-                        for (int i = 0; i < on; i++)
+                    var tour = ctx.Tours[ti];
+                    // Allow wider merge radius for tiny (< 6 stop) fragments so they collapse into nearby lines
+                    bool isTiny = tour.Count < 6;
+                    float straightRadius = isTiny ? 4000f : 2200f;
+                    float maxDetour = isTiny ? 5500f : 2800f;
+                    int absorptionMaxStops = math.min(60, math.max(ctx.MaxStops + 8, minAllowed + 6));
+                    var remainingStops = new List<PlacedStop>(tour);
+                    var rollbacks = new List<(int TourIdx, PlacedStop Stop)>();
+                    bool madeProgress = true;
+
+                    // Iteratively absorb stops so chained stops on a branch can attach sequentially once an anchor joins a line
+                    while (remainingStops.Count > 0 && madeProgress)
+                    {
+                        madeProgress = false;
+                        for (int s = remainingStops.Count - 1; s >= 0; s--)
                         {
-                            var a = other[i];
-                            var b = other[(i + 1) % on];
-                            float da = math.distance(a.Position, stop.Position);
-                            float db = math.distance(b.Position, stop.Position);
-                            if (math.min(da, db) > 1200f)
-                                continue;
-
-                            float detour = (da + db) - math.distance(a.Position, b.Position);
-                            if (detour < bestDetour)
+                            var stop = remainingStops[s];
+                            if (TryAbsorbStopIntoBestTour(
+                                    ctx, ti, stop, minAllowed, absorptionMaxStops,
+                                    straightRadius, maxDetour, routeLengthLimit, CONSOLIDATION_SHORTLIST,
+                                    dissolvedSet, out int targetTourIdx, out int insertPos, out bool alreadyOnTarget))
                             {
-                                bestDetour = detour;
-                                bestTourIdx = o;
-                                bestInsertPos = i + 1;
+                                if (!alreadyOnTarget)
+                                {
+                                    ctx.Tours[targetTourIdx].Insert(insertPos, stop);
+                                    rollbacks.Add((targetTourIdx, stop));
+                                    ctx.Served.Add(stop.StopEntity);
+                                    ctx.StopUseCount.TryGetValue(stop.StopEntity, out int prevUse);
+                                    ctx.StopUseCount[stop.StopEntity] = prevUse + 1;
+                                }
+                                remainingStops.RemoveAt(s);
+                                madeProgress = true;
                             }
                         }
                     }
 
-                    if (bestTourIdx >= 0 && bestDetour < 2000f && (CalculateTourLength(ctx.Tours[bestTourIdx]) + bestDetour <= ctx.MaxRouteLength))
+                    // Keep genuinely isolated sub-MinStops loops only if >= minRetainStops still remain AND nothing could finish merging cleanly.
+                    // Never retain a 3-5 stop non-hub tour when MinStops >= 6; dissolve it so its stops either join real lines or stay unserved cleanly.
+                    int minRetainStops = math.max(ABSOLUTE_MIN_STOPS, math.min(minAllowed, 6));
+                    if (remainingStops.Count >= minRetainStops)
                     {
-                        ctx.Tours[bestTourIdx].Insert(bestInsertPos, stop);
-                    }
-                    else
-                    {
-                        allAbsorbed = false;
-                        ctx.Served.Remove(stop.StopEntity);
-                    }
-                }
-
-                if (!allAbsorbed)
-                {
-                    // If the tour has at least 3 stops and could not be absorbed into nearby lines
-                    // (e.g. isolated district across a bridge or river), retain it!
-                    if (tour.Count >= 3)
-                    {
+                        for (int r = rollbacks.Count - 1; r >= 0; r--)
+                        {
+                            var rb = rollbacks[r];
+                            if (rb.TourIdx >= 0 && rb.TourIdx < ctx.Tours.Count)
+                            {
+                                ctx.Tours[rb.TourIdx].Remove(rb.Stop);
+                            }
+                        }
                         for (int s = 0; s < tour.Count; s++)
-                            ctx.Served.Add(tour[s].StopEntity);
-                        log.Info($"ConsolidateSmallTours: Retained isolated small tour #{ti + 1} with {tour.Count} stops because it could not be merged into distant lines.");
+                        {
+                            UnserveStopIfOrphaned(ctx, tour[s].StopEntity, -1);
+                        }
+                        retainedTours.Add(tour);
+                        log.Info($"ConsolidateSmallTours: Retained isolated small tour #{ti + 1} with {tour.Count} stops because {remainingStops.Count} stop(s) could not be merged into distant lines.");
                         continue;
                     }
+
+                    dissolvedSet.Add(ti);
+                    dissolvedAny = true;
+                    log.Info($"ConsolidateSmallTours: Dissolved small tour #{ti + 1} with {tour.Count} stops (absorbed={tour.Count - remainingStops.Count}, unabsorbedRemainder={remainingStops.Count}).");
                 }
 
-                log.Info($"ConsolidateSmallTours: Dissolved small tour #{ti + 1} with only {tour.Count} stops (absorbed into nearby lines: {allAbsorbed}).");
-                ctx.Tours.RemoveAt(ti);
+                if (dissolvedSet.Count > 0)
+                {
+                    var dissolvedStops = new List<PlacedStop>();
+                    var sortedDesc = new List<int>(dissolvedSet);
+                    sortedDesc.Sort((a, b) => b.CompareTo(a));
+                    for (int k = 0; k < sortedDesc.Count; k++)
+                    {
+                        int ti = sortedDesc[k];
+                        dissolvedStops.AddRange(ctx.Tours[ti]);
+                        ctx.Tours.RemoveAt(ti);
+                    }
+                    for (int s = 0; s < dissolvedStops.Count; s++)
+                    {
+                        UnserveStopIfOrphaned(ctx, dissolvedStops[s].StopEntity, -1);
+                    }
+                }
+
+                if (!dissolvedAny)
+                    break;
             }
+        }
+
+        private bool TryAbsorbStopIntoBestTour(
+            PlanContext ctx,
+            int sourceTourIdx,
+            PlacedStop stop,
+            int minAllowed,
+            int absorptionMaxStops,
+            float maxStraightRadius,
+            float maxDetour,
+            float routeLengthLimit,
+            int shortlistCount,
+            HashSet<int> dissolvedSet,
+            out int bestTourIdx,
+            out int bestInsertPos,
+            out bool alreadyOnTarget)
+        {
+            bestTourIdx = -1;
+            bestInsertPos = -1;
+            alreadyOnTarget = false;
+
+            if (!ctx.StopIndex.TryGetValue(stop.StopEntity, out int si) || !ctx.HasEdge[si])
+                return false;
+
+            var shortlist = new List<InsertionCandidate>();
+            var cachedLengths = new Dictionary<int, float>();
+
+            for (int o = 0; o < ctx.Tours.Count; o++)
+            {
+                if (o == sourceTourIdx || dissolvedSet.Contains(o))
+                    continue;
+                var other = ctx.Tours[o];
+                if (other.Count == 0 || other.Count >= absorptionMaxStops)
+                    continue;
+
+                // Do not dump external stops into station terminal lines or express hub shuttles
+                if (IsHubConnectorExpressTour(ctx, other) || other[0].IsStationBay)
+                    continue;
+
+                // If the target line already visits this exact stop, no insertion is needed
+                for (int i = 0; i < other.Count; i++)
+                {
+                    if (other[i].StopEntity == stop.StopEntity)
+                    {
+                        bestTourIdx = o;
+                        bestInsertPos = i;
+                        alreadyOnTarget = true;
+                        return true;
+                    }
+                }
+
+                int on = other.Count;
+                float sizeBias = other.Count >= minAllowed ? 0f : 300f - math.min(250f, other.Count * 10f);
+                for (int i = 0; i < on; i++)
+                {
+                    var a = other[i];
+                    var b = other[(i + 1) % on];
+                    float da = math.distance(a.Position, stop.Position);
+                    float db = math.distance(b.Position, stop.Position);
+                    if (math.min(da, db) > maxStraightRadius)
+                        continue;
+
+                    float straightDetour = math.max(0f, da + db - math.distance(a.Position, b.Position));
+                    if (straightDetour > maxDetour)
+                        continue;
+
+                    shortlist.Add(new InsertionCandidate { Tour = o, Pos = i + 1, Cost = straightDetour + sizeBias });
+                }
+            }
+
+            if (shortlist.Count == 0)
+                return false;
+
+            shortlist.Sort((x, y) => x.Cost.CompareTo(y.Cost));
+
+            float bestScore = float.MaxValue;
+            int look = math.min(shortlist.Count, shortlistCount);
+            for (int k = 0; k < look; k++)
+            {
+                var cand = shortlist[k];
+                var other = ctx.Tours[cand.Tour];
+                int on = other.Count;
+                var a = other[(cand.Pos - 1 + on) % on];
+                var b = other[cand.Pos % on];
+
+                if (!ctx.StopIndex.TryGetValue(a.StopEntity, out int ai) || !ctx.HasEdge[ai] ||
+                    !ctx.StopIndex.TryGetValue(b.StopEntity, out int bi) || !ctx.HasEdge[bi])
+                {
+                    continue;
+                }
+
+                if (!TryCleanInsertionTriplet(ctx, other, cand.Pos, si, 4500f, out float toStop, out float fromStop))
+                {
+                    continue;
+                }
+
+                if (!TryLegLength(ctx, ai, bi, 5000f, out float direct))
+                    direct = math.distance(a.Position, b.Position);
+
+                float detour = math.max(0f, toStop + fromStop - direct);
+                if (!cachedLengths.TryGetValue(cand.Tour, out float currentLen))
+                {
+                    currentLen = ComputeRealTourRoadLength(ctx, other, 5000f);
+                    cachedLengths[cand.Tour] = currentLen;
+                }
+
+                if (detour > maxDetour || currentLen + detour > routeLengthLimit)
+                    continue;
+
+                float sizeBias = other.Count >= minAllowed ? 0f : 300f - math.min(250f, other.Count * 10f);
+                float score = detour + sizeBias;
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    bestTourIdx = cand.Tour;
+                    bestInsertPos = cand.Pos;
+                }
+            }
+
+            return bestTourIdx >= 0;
         }
 
         private static List<List<PlacedStop>> ClusterStopsByDistance(List<PlacedStop> stops, float maxClusterDist)
@@ -1822,7 +2786,7 @@ namespace AutoBusLines
         }
 
         // Dedicated pass for isolated clusters (e.g. settlements across bridges or rivers)
-        private void PlanUnservedClusters(PlanContext ctx)
+        private void PlanUnservedClusters(PlanContext ctx, int minStopFloor = -1)
         {
             var unservedStops = new List<PlacedStop>();
             for (int i = 0; i < ctx.Stops.Count; i++)
@@ -1837,6 +2801,7 @@ namespace AutoBusLines
             if (unservedStops.Count < 3)
                 return;
 
+            int targetMin = minStopFloor >= 0 ? minStopFloor : ctx.MinStops;
             var clusters = ClusterStopsByDistance(unservedStops, 2000f);
             for (int cl = 0; cl < clusters.Count; cl++)
             {
@@ -1844,10 +2809,15 @@ namespace AutoBusLines
                 if (cluster.Count < 3)
                     continue;
 
-                int minStops = math.min(cluster.Count, math.max(ABSOLUTE_MIN_STOPS, ctx.MinStops));
+                int minStops = math.min(cluster.Count, math.max(ABSOLUTE_MIN_STOPS, targetMin));
+                int consecutiveFailures = 0;
+                int maxConsecutiveClusterFailures = math.max(40, cluster.Count);
 
                 for (int sIdx = 0; sIdx < cluster.Count; sIdx++)
                 {
+                    if (consecutiveFailures >= maxConsecutiveClusterFailures)
+                        break;
+
                     var seed = cluster[sIdx];
                     if (ctx.Served.Contains(seed.StopEntity))
                         continue;
@@ -1873,49 +2843,13 @@ namespace AutoBusLines
 
                     for (int step = 0; step < maxChain - 1; step++)
                     {
-                        float3 curPos;
-                        if (!ctx.NodePositions.TryGetValue(currNode, out curPos))
-                            break;
-
-                        int bestGlobalIdx = -1;
-                        float bestCost = float.MaxValue;
-                        List<DirectedRoadEdge> bestPath = null;
-
-                        for (int c = 0; c < cluster.Count; c++)
+                        if (!SelectNextLoopChainStop(
+                                ctx, currNode, currHeading, currEdge.EdgeEntity, seedFromPos, length,
+                                3500f, chainStops,
+                                out int bestGlobalIdx, out float bestCost, out List<DirectedRoadEdge> bestPath))
                         {
-                            var cand = cluster[c];
-                            if (ctx.Served.Contains(cand.StopEntity) || chainStops.Contains(cand.StopEntity))
-                                continue;
-
-                            int candGlobalIdx;
-                            if (!ctx.StopIndex.TryGetValue(cand.StopEntity, out candGlobalIdx) || !ctx.HasEdge[candGlobalIdx])
-                                continue;
-
-                            float lb = math.distance(curPos, ctx.StopFromPos[candGlobalIdx]);
-                            if (lb > 3500f || lb >= bestCost)
-                                continue;
-
-                            var cd = ctx.StopEdge[candGlobalIdx];
-                            float3 toPos;
-                            float homeLb = ctx.NodePositions.TryGetValue(cd.ToNode, out toPos) ? math.distance(toPos, seedFromPos) : 0f;
-                            if (length + lb + cd.Length + homeLb > ctx.MaxRouteLength)
-                                continue;
-
-                            var path = FindShortestRoadPath(currNode, cd.FromNode, currHeading, ctx.NodeOutEdges, ctx.NodePositions, 4000f, false, cd.TangentAtFrom, currEdge.EdgeEntity, cd.EdgeEntity);
-                            if (path == null)
-                                continue;
-
-                            float pathLen = PathLength(path);
-                            if (pathLen < bestCost)
-                            {
-                                bestCost = pathLen;
-                                bestGlobalIdx = candGlobalIdx;
-                                bestPath = path;
-                            }
-                        }
-
-                        if (bestGlobalIdx < 0)
                             break;
+                        }
 
                         var leg = new List<DirectedRoadEdge>(bestPath);
                         leg.Add(ctx.StopEdge[bestGlobalIdx]);
@@ -1931,7 +2865,7 @@ namespace AutoBusLines
                     }
 
                     // Close the loop back to seed
-                    float closingLimit = math.clamp(ctx.MaxRouteLength * 0.5f, 3000f, 6000f);
+                    float closingLimit = math.clamp(ctx.MaxRouteLength * 0.5f, 3000f, 10000f);
                     List<DirectedRoadEdge> acceptedCycle = null;
                     while (true)
                     {
@@ -1963,6 +2897,7 @@ namespace AutoBusLines
                         currEdge = prevLeg[prevLeg.Count - 1];
                     }
 
+                    bool accepted = false;
                     if (acceptedCycle != null)
                     {
                         var tour = BuildTourFromRoadCycle(acceptedCycle, ctx.EdgeForwardStops, ctx.EdgeBackwardStops, ctx.MaxStops);
@@ -1970,8 +2905,14 @@ namespace AutoBusLines
                         {
                             AcceptTour(ctx, tour);
                             log.Info($"PlanUnservedClusters: Built Isolated Cluster Loop #{ctx.Tours.Count} with {tour.Count} stops.");
-                            break;
+                            accepted = true;
+                            consecutiveFailures = 0;
                         }
+                    }
+
+                    if (!accepted)
+                    {
+                        consecutiveFailures++;
                     }
                 }
             }
@@ -2006,8 +2947,129 @@ namespace AutoBusLines
         // Phase F: last-mile stops go where they add the least detour
         // ------------------------------------------------------------------
 
-        private void PlanLastMileInsertions(PlanContext ctx)
+        private void AbsorbUnservedStopsIntoExistingTours(PlanContext ctx)
         {
+            if (ctx.Tours.Count == 0)
+                return;
+
+            PlanDirectInsertions(ctx);
+            // Only run a second chained pass if the first pass actually absorbed at least 1 stop.
+            if (PlanLastMileInsertions(ctx) > 0)
+            {
+                PlanLastMileInsertions(ctx);
+            }
+        }
+
+        private static bool IsHubConnectorExpressTour(PlanContext ctx, List<PlacedStop> tour)
+        {
+            return tour != null && ctx.HubConnectorTours.Contains(tour);
+        }
+
+        private void PadHubConnectorTourToMinStops(
+            PlanContext ctx,
+            List<HubAnchor> anchors,
+            List<int> loopIndices,
+            List<PlacedStop> tour,
+            int minHubStops)
+        {
+            var excludeIds = new HashSet<Entity>();
+            var roadProxyByStop = new Dictionary<Entity, int>();
+            for (int i = 0; i < tour.Count; i++)
+            {
+                excludeIds.Add(tour[i].StopEntity);
+            }
+            for (int k = 0; k < loopIndices.Count; k++)
+            {
+                var anc = anchors[loopIndices[k]];
+                int proxyIdx = anc.RoadProxyIdx;
+                if (proxyIdx < 0 && ctx.StopIndex.TryGetValue(anc.Stop.StopEntity, out int si) && ctx.HasEdge[si])
+                    proxyIdx = si;
+                if (proxyIdx >= 0)
+                    roadProxyByStop[anc.Stop.StopEntity] = proxyIdx;
+            }
+
+            while (tour.Count < minHubStops)
+            {
+                var legCands = new List<(int Pos, int CandIdx, int Ai, int Bi, float DirectRoad, float StraightDetour)>();
+
+                for (int i = 0; i < tour.Count; i++)
+                {
+                    int next = (i + 1) % tour.Count;
+                    var stA = tour[i];
+                    var stB = tour[next];
+
+                    if (!roadProxyByStop.TryGetValue(stA.StopEntity, out int ai) || !ctx.HasEdge[ai])
+                    {
+                        if (!ctx.StopIndex.TryGetValue(stA.StopEntity, out ai) || !ctx.HasEdge[ai])
+                            continue;
+                    }
+                    if (!roadProxyByStop.TryGetValue(stB.StopEntity, out int bi) || !ctx.HasEdge[bi])
+                    {
+                        if (!ctx.StopIndex.TryGetValue(stB.StopEntity, out bi) || !ctx.HasEdge[bi])
+                            continue;
+                    }
+
+                    float direct = math.distance(stA.Position, stB.Position);
+                    float3 midPoint = (stA.Position + stB.Position) * 0.5f;
+                    float searchRadius = math.max(1200f, direct * 0.6f);
+
+                    for (int s = 0; s < ctx.Stops.Count; s++)
+                    {
+                        var cand = ctx.Stops[s];
+                        if (cand.IsStationBay || !ctx.HasEdge[s] || excludeIds.Contains(cand.StopEntity))
+                            continue;
+                        if (math.distance(cand.Position, midPoint) > searchRadius)
+                            continue;
+
+                        float straightDetour = math.max(0f, math.distance(stA.Position, cand.Position) + math.distance(cand.Position, stB.Position) - direct);
+                        if (straightDetour <= 2800f)
+                        {
+                            legCands.Add((i + 1, s, ai, bi, direct, straightDetour));
+                        }
+                    }
+                }
+
+                if (legCands.Count == 0)
+                    break;
+
+                legCands.Sort((x, y) => x.StraightDetour.CompareTo(y.StraightDetour));
+
+                int bestPos = -1;
+                int bestCandIdx = -1;
+                float bestDetour = float.MaxValue;
+                int checks = math.min(legCands.Count, 8);
+                for (int k = 0; k < checks; k++)
+                {
+                    var item = legCands[k];
+                    if (!TryCleanInsertionLeg(ctx, item.Ai, item.CandIdx, 8000f, out float toStop) ||
+                        !TryCleanInsertionLeg(ctx, item.CandIdx, item.Bi, 8000f, out float fromStop))
+                        continue;
+
+                    if (!TryLegLength(ctx, item.Ai, item.Bi, 12000f, out float directRoad))
+                        directRoad = item.DirectRoad;
+
+                    float detour = math.max(0f, toStop + fromStop - directRoad);
+                    if (detour < bestDetour && detour <= 3000f)
+                    {
+                        bestDetour = detour;
+                        bestPos = item.Pos;
+                        bestCandIdx = item.CandIdx;
+                    }
+                }
+
+                if (bestCandIdx < 0)
+                    break;
+
+                var chosen = ctx.Stops[bestCandIdx];
+                tour.Insert(bestPos, chosen);
+                excludeIds.Add(chosen.StopEntity);
+                roadProxyByStop[chosen.StopEntity] = bestCandIdx;
+            }
+        }
+
+        private int PlanLastMileInsertions(PlanContext ctx)
+        {
+            int inserted = 0;
             for (int s = 0; s < ctx.Stops.Count; s++)
             {
                 var stop = ctx.Stops[s];
@@ -2019,7 +3081,7 @@ namespace AutoBusLines
                 for (int ti = 0; ti < ctx.Tours.Count; ti++)
                 {
                     var tour = ctx.Tours[ti];
-                    if (tour.Count >= ctx.MaxStops + 4)
+                    if (tour.Count >= ctx.MaxStops + 4 || IsHubConnectorExpressTour(ctx, tour))
                         continue;
 
                     int n = tour.Count;
@@ -2029,7 +3091,7 @@ namespace AutoBusLines
                         var b = tour[(i + 1) % n];
                         float da = math.distance(a.Position, stop.Position);
                         float db = math.distance(b.Position, stop.Position);
-                        if (math.min(da, db) > 1200f)
+                        if (math.min(da, db) > 1800f)
                             continue;
 
                         shortlist.Add(new InsertionCandidate { Tour = ti, Pos = i + 1, Cost = da + db - math.distance(a.Position, b.Position) });
@@ -2054,7 +3116,7 @@ namespace AutoBusLines
                         continue;
 
                     float toStop, fromStop, direct;
-                    if (!TryLegLength(ctx, ai, s, 4000f, out toStop) || !TryLegLength(ctx, s, bi, 4000f, out fromStop))
+                    if (!TryCleanInsertionTriplet(ctx, tour, cand.Pos, s, 4000f, out toStop, out fromStop))
                         continue;
                     if (!TryLegLength(ctx, ai, bi, 5000f, out direct))
                         direct = 0f;
@@ -2068,10 +3130,13 @@ namespace AutoBusLines
                     }
                 }
 
-                if (found && bestDetour <= LASTMILE_MAX_DETOUR && (CalculateTourLength(ctx.Tours[best.Tour]) + bestDetour <= ctx.MaxRouteLength))
+                if (found && bestDetour <= LASTMILE_MAX_DETOUR && (ComputeRealTourRoadLength(ctx, ctx.Tours[best.Tour], 5000f) + bestDetour <= ctx.MaxRouteLength * 1.35f))
                 {
                     ctx.Tours[best.Tour].Insert(best.Pos, stop);
                     ctx.Served.Add(stop.StopEntity);
+                    ctx.StopUseCount.TryGetValue(stop.StopEntity, out int prevUse);
+                    ctx.StopUseCount[stop.StopEntity] = prevUse + 1;
+                    inserted++;
                     log.Info($"Phase F: Integrated last-mile stop {stop.StopEntity.Index} into Line #{best.Tour + 1} (detour {bestDetour:F0}m)");
                 }
                 else
@@ -2079,6 +3144,7 @@ namespace AutoBusLines
                     log.Warn($"Phase F: stop {stop.StopEntity.Index} could not be joined to any line without an illegal or excessive detour; left unserved");
                 }
             }
+            return inserted;
         }
 
         // ------------------------------------------------------------------
@@ -2097,6 +3163,7 @@ namespace AutoBusLines
                 }
 
                 // Check legs and attempt to prune unreachable curbside stops
+                float legLimit = GetValidationLegSearchLimit(ctx);
                 bool modified = true;
                 int maxIterations = tour.Count;
                 while (modified && tour.Count >= ABSOLUTE_MIN_STOPS && maxIterations-- > 0)
@@ -2117,7 +3184,7 @@ namespace AutoBusLines
                             continue;
                         }
 
-                        if (!TryLegLength(ctx, ai, bi, 6000f, out _))
+                        if (!TryLegLength(ctx, ai, bi, legLimit, out _))
                         {
                             // Unreachable leg from i to nextIdx!
                             // Try bypassing stB if stB is not a station bay and tour.Count > ABSOLUTE_MIN_STOPS
@@ -2130,7 +3197,7 @@ namespace AutoBusLines
                                 {
                                     canSkipB = true;
                                 }
-                                else if (TryLegLength(ctx, ai, ci, 6000f, out _))
+                                else if (TryLegLength(ctx, ai, ci, legLimit, out _))
                                 {
                                     canSkipB = true;
                                 }
@@ -2155,7 +3222,7 @@ namespace AutoBusLines
                                 {
                                     canSkipA = true;
                                 }
-                                else if (TryLegLength(ctx, pi, bi, 6000f, out _))
+                                else if (TryLegLength(ctx, pi, bi, legLimit, out _))
                                 {
                                     canSkipA = true;
                                 }
@@ -2194,7 +3261,7 @@ namespace AutoBusLines
                         ctx.StopIndex.TryGetValue(stB.StopEntity, out int bi) &&
                         ctx.HasEdge[ai] && ctx.HasEdge[bi])
                     {
-                        if (!TryLegLength(ctx, ai, bi, 6000f, out float leg))
+                        if (!TryLegLength(ctx, ai, bi, legLimit, out float leg))
                         {
                             hasBadLeg = true;
                             break;
@@ -2203,16 +3270,209 @@ namespace AutoBusLines
                     }
                 }
 
-                if (hasBadLeg || tourLen > ctx.MaxRouteLength * 1.5f)
+                if (hasBadLeg)
                 {
-                    log.Warn($"ValidateAndPruneTours: Dropping tour #{ti + 1} because it contains unreachable legs or exceeds maximum length (len={tourLen:F0}m, badLeg={hasBadLeg}).");
+                    log.Warn($"ValidateAndPruneTours: Dropping tour #{ti + 1} because it contains unreachable legs (len={tourLen:F0}m, stops={tour.Count}).");
+                    DropTour(ctx, ti);
+                    continue;
+                }
+
+                // Trim excess-length valid tours iteratively from their highest-detour non-station stops instead of deleting the whole line.
+                float maxAllowedTourLen = ctx.MaxRouteLength * 1.5f;
+                int minTrimFloor = math.max(ABSOLUTE_MIN_STOPS, math.min(ctx.MinStops, 6));
+                while (tourLen > maxAllowedTourLen && tour.Count > minTrimFloor)
+                {
+                    int n = tour.Count;
+                    int bestDropIdx = -1;
+                    float bestSaving = float.MinValue;
+                    for (int i = 0; i < n; i++)
+                    {
+                        if (tour[i].IsStationBay)
+                            continue;
+                        int prevIdx = (i - 1 + n) % n;
+                        int nextIdx = (i + 1) % n;
+                        if (!ctx.StopIndex.TryGetValue(tour[prevIdx].StopEntity, out int pi) || !ctx.HasEdge[pi] ||
+                            !ctx.StopIndex.TryGetValue(tour[i].StopEntity, out int ci) || !ctx.HasEdge[ci] ||
+                            !ctx.StopIndex.TryGetValue(tour[nextIdx].StopEntity, out int ni) || !ctx.HasEdge[ni])
+                        {
+                            continue;
+                        }
+
+                        if (!TryLegLength(ctx, pi, ni, legLimit, out float direct))
+                            continue;
+                        if (!TryLegLength(ctx, pi, ci, legLimit, out float l1)) l1 = 0f;
+                        if (!TryLegLength(ctx, ci, ni, legLimit, out float l2)) l2 = 0f;
+                        float saving = (l1 + l2) - direct;
+                        if (saving > bestSaving)
+                        {
+                            bestSaving = saving;
+                            bestDropIdx = i;
+                        }
+                    }
+
+                    if (bestDropIdx < 0 || bestSaving <= 1f)
+                        break;
+
+                    var dropped = tour[bestDropIdx];
+                    tour.RemoveAt(bestDropIdx);
+                    UnserveStopIfOrphaned(ctx, dropped.StopEntity, ti);
+                    tourLen = ComputeRealTourRoadLength(ctx, tour, legLimit);
+                }
+
+                if (tourLen > maxAllowedTourLen)
+                {
+                    log.Warn($"ValidateAndPruneTours: Dropping tour #{ti + 1} because it still exceeds maximum length after trimming (len={tourLen:F0}m).");
                     DropTour(ctx, ti);
                 }
             }
         }
 
+        private float ComputeRealTourRoadLength(PlanContext ctx, List<PlacedStop> tour, float legLimit)
+        {
+            if (tour == null || tour.Count < 2)
+                return 0f;
+            float total = 0f;
+            int n = tour.Count;
+            for (int i = 0; i < n; i++)
+            {
+                var stA = tour[i];
+                var stB = tour[(i + 1) % n];
+                if (ctx.StopIndex.TryGetValue(stA.StopEntity, out int ai) &&
+                    ctx.StopIndex.TryGetValue(stB.StopEntity, out int bi) &&
+                    ctx.HasEdge[ai] && ctx.HasEdge[bi] &&
+                    TryLegLength(ctx, ai, bi, legLimit, out float leg))
+                {
+                    total += leg;
+                }
+                else
+                {
+                    total += math.distance(stA.Position, stB.Position) * 1.25f;
+                }
+            }
+            return total;
+        }
+
+        private bool SelectNextLoopChainStop(
+            PlanContext ctx,
+            Entity currNode,
+            float3 currHeading,
+            Entity currEdgeEntity,
+            float3 seedFromPos,
+            float currentLength,
+            float maxStraightRange,
+            HashSet<Entity> chainStops,
+            out int bestStopIdx,
+            out float bestLegCost,
+            out List<DirectedRoadEdge> bestPath)
+        {
+            bestStopIdx = -1;
+            bestLegCost = 0f;
+            bestPath = null;
+
+            if (!ctx.NodePositions.TryGetValue(currNode, out float3 curPos))
+                return false;
+
+            // Rank candidates preferring unserved stops first, while allowing shared stops (up to 3 lines)
+            // when needed to bridge loops or avoid leaving unserved pockets.
+            var cands = new List<StopCandidate>();
+            var stops = ctx.Stops;
+            for (int c = 0; c < stops.Count; c++)
+            {
+                if (!ctx.HasEdge[c])
+                    continue;
+                var cs = stops[c];
+                if (cs.IsStationBay || chainStops.Contains(cs.StopEntity))
+                    continue;
+
+                ctx.StopUseCount.TryGetValue(cs.StopEntity, out int useCount);
+                if (useCount >= 3)
+                    continue;
+
+                float lb = math.distance(curPos, ctx.StopFromPos[c]);
+                if (lb > maxStraightRange)
+                    continue;
+
+                cands.Add(new StopCandidate { Bound = lb, Index = c });
+            }
+
+            if (cands.Count == 0)
+                return false;
+
+            cands.Sort((a, b) => a.Bound.CompareTo(b.Bound));
+
+            float bestScore = float.MaxValue;
+            for (int k = 0; k < cands.Count; k++)
+            {
+                if (cands[k].Bound >= bestScore)
+                    break;
+
+                int c = cands[k].Index;
+                var cd = ctx.StopEdge[c];
+                float homeLb = ctx.NodePositions.TryGetValue(cd.ToNode, out float3 toPos) ? math.distance(toPos, seedFromPos) : 0f;
+                if (currentLength + cands[k].Bound + cd.Length + homeLb > ctx.MaxRouteLength)
+                    continue;
+
+                var path = FindShortestRoadPath(currNode, cd.FromNode, currHeading, ctx.NodeOutEdges, ctx.NodePositions, 4000f, false, cd.TangentAtFrom, currEdgeEntity, cd.EdgeEntity);
+                if (path == null)
+                    continue;
+
+                if (currEdgeEntity != Entity.Null)
+                {
+                    if ((path.Count == 0 && cd.EdgeEntity == currEdgeEntity) ||
+                        (path.Count > 0 && (path[0].EdgeEntity == currEdgeEntity || (path.Count > 1 && path[1].EdgeEntity == currEdgeEntity))))
+                    {
+                        continue;
+                    }
+                }
+
+                // Reject within-leg out-and-back median/overpass U-turn spurs
+                bool selfReversal = false;
+                int checkTotal = path.Count + 1;
+                for (int i = 0; i < checkTotal && !selfReversal; i++)
+                {
+                    var e1 = i < path.Count ? path[i] : cd;
+                    if (currEdgeEntity != Entity.Null && i < 6 && e1.EdgeEntity == currEdgeEntity && e1.ToNode == currNode)
+                    {
+                        selfReversal = true;
+                        break;
+                    }
+                    int jMax = math.min(checkTotal, i + 9);
+                    for (int j = i + 1; j < jMax; j++)
+                    {
+                        var e2 = j < path.Count ? path[j] : cd;
+                        if (e1.EdgeEntity == e2.EdgeEntity && e1.FromNode != e2.FromNode)
+                        {
+                            selfReversal = true;
+                            break;
+                        }
+                    }
+                }
+                if (selfReversal)
+                    continue;
+
+                float pathLen = PathLength(path);
+                var st = stops[c];
+                ctx.StopUseCount.TryGetValue(st.StopEntity, out int useCount);
+                int fromIdx = ctx.StopEdge.Length > 0 && currEdgeEntity != Entity.Null ? FindStopIdxForDirectedEdge(ctx, currEdgeEntity, currNode) : -1;
+                if (fromIdx >= 0 && IsImmediateStopReversal(ctx, fromIdx, c))
+                    continue;
+                float uTurnPenalty = (fromIdx >= 0) ? GetStopLegReversalPenalty(ctx, fromIdx, c, pathLen) : 0f;
+                float score = pathLen + uTurnPenalty + (ctx.Served.Contains(st.StopEntity) ? 900f + useCount * 350f : 0f);
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    bestLegCost = pathLen;
+                    bestStopIdx = c;
+                    bestPath = path;
+                }
+            }
+
+            return bestStopIdx >= 0;
+        }
+
         private void UnserveStopIfOrphaned(PlanContext ctx, Entity stopEntity, int skipTourIdx)
         {
+            int count = 0;
             for (int t = 0; t < ctx.Tours.Count; t++)
             {
                 if (t == skipTourIdx) continue;
@@ -2220,10 +3480,209 @@ namespace AutoBusLines
                 for (int s = 0; s < tour.Count; s++)
                 {
                     if (tour[s].StopEntity == stopEntity)
-                        return; // Still served by another tour
+                        count++;
                 }
             }
+
+            if (count > 0)
+            {
+                ctx.StopUseCount[stopEntity] = count;
+                return;
+            }
+
+            ctx.StopUseCount.Remove(stopEntity);
             ctx.Served.Remove(stopEntity);
+        }
+
+        private static bool IsImmediateStopReversal(PlanContext ctx, int fromStopIdx, int toStopIdx)
+        {
+            if (fromStopIdx < 0 || toStopIdx < 0 ||
+                fromStopIdx >= ctx.HasEdge.Length || toStopIdx >= ctx.HasEdge.Length ||
+                !ctx.HasEdge[fromStopIdx] || !ctx.HasEdge[toStopIdx])
+            {
+                return false;
+            }
+
+            var ea = ctx.StopEdge[fromStopIdx];
+            var eb = ctx.StopEdge[toStopIdx];
+            if (ea.EdgeEntity == eb.EdgeEntity && ea.FromNode != eb.FromNode)
+                return true;
+
+            return ea.ToNode == eb.FromNode && IsHairpin(ea.TangentAtTo, eb.TangentAtFrom);
+        }
+
+        private static float GetStopLegReversalPenalty(PlanContext ctx, int fromStopIdx, int toStopIdx, float legDist)
+        {
+            if (fromStopIdx < 0 || toStopIdx < 0 ||
+                fromStopIdx >= ctx.HasEdge.Length || toStopIdx >= ctx.HasEdge.Length ||
+                !ctx.HasEdge[fromStopIdx] || !ctx.HasEdge[toStopIdx])
+            {
+                return 0f;
+            }
+
+            var ea = ctx.StopEdge[fromStopIdx];
+            var eb = ctx.StopEdge[toStopIdx];
+            if (ea.EdgeEntity == eb.EdgeEntity && ea.FromNode != eb.FromNode)
+                return 3000f;
+            if (ea.ToNode == eb.FromNode && IsHairpin(ea.TangentAtTo, eb.TangentAtFrom))
+                return 3500f;
+            if (legDist < 450f && math.dot(ea.TangentAtTo, eb.TangentAtFrom) < -0.70f)
+                return 900f;
+            return 0f;
+        }
+
+        private int FindStopIdxForDirectedEdge(PlanContext ctx, Entity edgeEntity, Entity toNode)
+        {
+            for (int i = 0; i < ctx.HasEdge.Length; i++)
+            {
+                if (ctx.HasEdge[i] && ctx.StopEdge[i].EdgeEntity == edgeEntity && ctx.StopEdge[i].ToNode == toNode)
+                    return i;
+            }
+            return -1;
+        }
+
+        private bool TryCleanInsertionLeg(PlanContext ctx, int ai, int bi, float maxSearch, out float dist)
+        {
+            if (!TryLegLength(ctx, ai, bi, maxSearch, out dist))
+                return false;
+            return !IsImmediateStopReversal(ctx, ai, bi);
+        }
+
+        private bool TryLegWithEdges(
+            PlanContext ctx,
+            int ai,
+            int bi,
+            float maxSearch,
+            out float length,
+            out List<DirectedRoadEdge> fullEdges)
+        {
+            length = 0f;
+            fullEdges = null;
+            if (!ctx.HasEdge[ai] || !ctx.HasEdge[bi])
+                return false;
+
+            var ea = ctx.StopEdge[ai];
+            var eb = ctx.StopEdge[bi];
+
+            if (ea.EdgeEntity == eb.EdgeEntity && ea.FromNode == eb.FromNode && ctx.AlongTravel[bi] >= ctx.AlongTravel[ai])
+            {
+                length = (ctx.AlongTravel[bi] - ctx.AlongTravel[ai]) * ea.Length;
+                fullEdges = new List<DirectedRoadEdge>(1) { ea };
+                return true;
+            }
+
+            var path = FindShortestRoadPath(ea.ToNode, eb.FromNode, ea.TangentAtTo, ctx.NodeOutEdges, ctx.NodePositions, maxSearch, false, eb.TangentAtFrom, ea.EdgeEntity, eb.EdgeEntity);
+            if (path == null)
+                return false;
+
+            length = (1f - ctx.AlongTravel[ai]) * ea.Length + PathLength(path) + ctx.AlongTravel[bi] * eb.Length;
+            fullEdges = new List<DirectedRoadEdge>(path.Count + 2);
+            fullEdges.Add(ea);
+            fullEdges.AddRange(path);
+            fullEdges.Add(eb);
+            return true;
+        }
+
+        private static bool HasSelfOutAndBackReversal(List<DirectedRoadEdge> legEdges, int window = 8)
+        {
+            if (legEdges == null || legEdges.Count < 2)
+                return false;
+
+            for (int i = 0; i < legEdges.Count; i++)
+            {
+                var e1 = legEdges[i];
+                int maxJ = math.min(legEdges.Count, i + 1 + window);
+                for (int j = i + 1; j < maxJ; j++)
+                {
+                    var e2 = legEdges[j];
+                    if (e1.EdgeEntity == e2.EdgeEntity && e1.FromNode != e2.FromNode)
+                        return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool HasOutAndBackEdgeReversal(List<DirectedRoadEdge> leg1, List<DirectedRoadEdge> leg2)
+        {
+            if (leg1 == null || leg2 == null || leg1.Count == 0 || leg2.Count == 0)
+                return false;
+
+            int k1 = math.min(3, leg1.Count);
+            int k2 = math.min(3, leg2.Count);
+            int start1 = leg1.Count - k1;
+
+            for (int i = start1; i < leg1.Count; i++)
+            {
+                var e1 = leg1[i];
+                for (int j = 0; j < k2; j++)
+                {
+                    var e2 = leg2[j];
+                    if (e1.EdgeEntity == e2.EdgeEntity && e1.FromNode != e2.FromNode)
+                        return true;
+                }
+            }
+
+            return false;
+        }
+
+        private bool TryCleanInsertionTriplet(
+            PlanContext ctx,
+            List<PlacedStop> tour,
+            int insertPos,
+            int si,
+            float maxSearch,
+            out float toStop,
+            out float fromStop)
+        {
+            toStop = 0f;
+            fromStop = 0f;
+            int n = tour.Count;
+            if (n < 2)
+                return false;
+
+            int aPos = (insertPos - 1 + n) % n;
+            int bPos = insertPos % n;
+            if (!ctx.StopIndex.TryGetValue(tour[aPos].StopEntity, out int ai) || !ctx.HasEdge[ai] ||
+                !ctx.StopIndex.TryGetValue(tour[bPos].StopEntity, out int bi) || !ctx.HasEdge[bi])
+            {
+                return false;
+            }
+
+            if (IsImmediateStopReversal(ctx, ai, si) || IsImmediateStopReversal(ctx, si, bi))
+                return false;
+
+            if (!TryLegWithEdges(ctx, ai, si, maxSearch, out toStop, out var legTo) ||
+                !TryLegWithEdges(ctx, si, bi, maxSearch, out fromStop, out var legFrom))
+            {
+                return false;
+            }
+
+            if (HasSelfOutAndBackReversal(legTo) || HasSelfOutAndBackReversal(legFrom) || HasOutAndBackEdgeReversal(legTo, legFrom))
+                return false;
+
+            if (n >= 3)
+            {
+                int prevPos = (aPos - 1 + n) % n;
+                if (ctx.StopIndex.TryGetValue(tour[prevPos].StopEntity, out int prevIdx) &&
+                    ctx.HasEdge[prevIdx] && prevIdx != ai && prevIdx != si &&
+                    TryLegWithEdges(ctx, prevIdx, ai, maxSearch, out _, out var prevLeg) &&
+                    HasOutAndBackEdgeReversal(prevLeg, legTo))
+                {
+                    return false;
+                }
+
+                int nextPos = (bPos + 1) % n;
+                if (ctx.StopIndex.TryGetValue(tour[nextPos].StopEntity, out int nextIdx) &&
+                    ctx.HasEdge[nextIdx] && nextIdx != bi && nextIdx != si &&
+                    TryLegWithEdges(ctx, bi, nextIdx, maxSearch, out _, out var nextLeg) &&
+                    HasOutAndBackEdgeReversal(legFrom, nextLeg))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         private void DropTour(PlanContext ctx, int tourIdx)
@@ -2245,6 +3704,7 @@ namespace AutoBusLines
             int legsChecked = 0, unreachableLegs = 0, problemTours = 0;
             float longestTour = 0f;
             float totalLength = 0f;
+            float legLimit = GetValidationLegSearchLimit(ctx);
 
             for (int ti = 0; ti < ctx.Tours.Count; ti++)
             {
@@ -2265,7 +3725,7 @@ namespace AutoBusLines
 
                     legsChecked++;
                     float leg;
-                    if (!TryLegLength(ctx, ai, bi, 6000f, out leg))
+                    if (!TryLegLength(ctx, ai, bi, legLimit, out leg))
                     {
                         badLegs++;
                         unreachableLegs++;

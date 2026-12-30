@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import { useLocalization } from "cs2/l10n";
 
 export type Translator = (key: string, fallback: string, ...args: Array<string | number>) => string;
@@ -12,8 +13,8 @@ const interpolate = (template: string, args: Array<string | number>): string => 
 
 export const useTranslation = (): Translator => {
     const { translate } = useLocalization();
-    return (key, fallback, ...args) => {
+    return useCallback((key, fallback, ...args) => {
         const localized = translate(`AutoBusLines.UI.${key}`, fallback);
         return interpolate(localized || fallback, args);
-    };
+    }, [translate]);
 };

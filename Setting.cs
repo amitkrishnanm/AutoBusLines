@@ -62,8 +62,17 @@ namespace AutoBusLines
         [SettingsUIHidden]
         public bool ExcludeDeadEnds { get; set; } = false;
 
+        private int _deadEndDistanceThreshold = 300;
+
         [SettingsUIHidden]
-        public int DeadEndDistanceThreshold { get; set; } = 300;
+        public int DeadEndDistanceThreshold
+        {
+            get => _deadEndDistanceThreshold;
+            set => _deadEndDistanceThreshold = Math.Max(50, Math.Min(2000, value));
+        }
+
+        [SettingsUIHidden]
+        public bool PreserveBikeLanesAtBusStops { get; set; } = false;
 
         [SettingsUIHidden]
         public bool HighlightDiagnostics { get; set; } = true;
@@ -123,19 +132,39 @@ namespace AutoBusLines
         }
 
         private int _minStopsPerLine = 6;
+        private int _maxStopsPerLine = 18;
+        private int _maxRouteLength = 15000;
 
         [SettingsUIHidden]
         public int MinStopsPerLine
         {
             get => _minStopsPerLine;
-            set => _minStopsPerLine = Math.Max(3, value);
+            set
+            {
+                _minStopsPerLine = Math.Max(3, Math.Min(30, value));
+                if (_maxStopsPerLine < _minStopsPerLine)
+                    _maxStopsPerLine = _minStopsPerLine;
+            }
         }
 
         [SettingsUIHidden]
-        public int MaxStopsPerLine { get; set; } = 18;
+        public int MaxStopsPerLine
+        {
+            get => _maxStopsPerLine;
+            set
+            {
+                _maxStopsPerLine = Math.Max(4, Math.Min(50, value));
+                if (_minStopsPerLine > _maxStopsPerLine)
+                    _minStopsPerLine = Math.Max(3, _maxStopsPerLine);
+            }
+        }
 
         [SettingsUIHidden]
-        public int MaxRouteLength { get; set; } = 15000;
+        public int MaxRouteLength
+        {
+            get => _maxRouteLength;
+            set => _maxRouteLength = Math.Max(2000, Math.Min(50000, value));
+        }
 
         private LineColorMode _lineColoring = LineColorMode.PerStation;
 
@@ -145,9 +174,11 @@ namespace AutoBusLines
             get => _lineColoring;
             set
             {
+                if (_lineColoring == value)
+                    return;
                 _lineColoring = value;
                 var world = Unity.Entities.World.DefaultGameObjectInjectionWorld;
-                if (world != null)
+                if (world != null && world.IsCreated)
                 {
                     var generator = world.GetExistingSystemManaged<BusLineGenerator>();
                     generator?.UpdatePlanColors(value);
@@ -193,7 +224,8 @@ namespace AutoBusLines
             get => _targetStopSpacing;
             set
             {
-                _targetStopSpacing = value;
+                int clamped = Math.Max(60, Math.Min(1000, value));
+                _targetStopSpacing = clamped;
                 if (_stopDensity != StopDensityMode.Custom)
                 {
                     int expected = _stopDensity switch
@@ -204,7 +236,7 @@ namespace AutoBusLines
                         StopDensityMode.Low => 350,
                         _ => -1
                     };
-                    if (value != expected)
+                    if (clamped != expected)
                     {
                         _stopDensity = StopDensityMode.Custom;
                     }
@@ -236,6 +268,7 @@ namespace AutoBusLines
             MaxRouteLength = 15000;
             StopDensity = StopDensityMode.Balanced;
             TargetStopSpacing = 200;
+            PreserveBikeLanesAtBusStops = false;
             HighlightDiagnostics = true;
         }
     }
