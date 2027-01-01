@@ -39,6 +39,7 @@ Properties/
 # ─── AI / Agent workspace files ─────────────────────────────────────────────
 .agents/
 .claude/
+graphify-out/
 AGENTS.md
 GEMINI.md
 CLAUDE.md
