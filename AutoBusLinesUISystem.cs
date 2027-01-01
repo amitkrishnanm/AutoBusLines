@@ -100,7 +100,7 @@ namespace AutoBusLines
             AddBinding(m_PreserveBikeLanesAtBusStops = new ValueBinding<bool>(kGroup, "preserveBikeLanesAtBusStops", s?.PreserveBikeLanesAtBusStops ?? false));
 
             AddBinding(new TriggerBinding(kGroup, "togglePanel", OnTogglePanel));
-            AddBinding(new TriggerBinding(kGroup, "openPanel", OnOpenPanel));
+            AddBinding(new TriggerBinding(kGroup, "openPanel", OpenPanel));
             AddBinding(new TriggerBinding(kGroup, "closePanel", OnClosePanel));
             AddBinding(new TriggerBinding(kGroup, "generatePlan", OnGeneratePlan));
             AddBinding(new TriggerBinding(kGroup, "newPlan", OnNewPlan));
@@ -133,8 +133,6 @@ namespace AutoBusLines
             AddBinding(new TriggerBinding<int>(kGroup, "setDefaultTicketPrice", OnSetDefaultTicketPrice));
             AddBinding(new TriggerBinding(kGroup, "applyBusTypeToExisting", OnApplyBusTypeToExisting));
             AddBinding(new TriggerBinding(kGroup, "applyTicketPriceToExisting", OnApplyTicketPriceToExisting));
-            AddBinding(new TriggerBinding(kGroup, "applyBothToExisting", OnApplyBothToExisting));
-            AddBinding(new TriggerBinding(kGroup, "triggerScan", OnTriggerScan));
             AddBinding(new TriggerBinding(kGroup, "repairRoutes", OnRepairRoutes));
             AddBinding(new TriggerBinding(kGroup, "resetSettings", OnResetSettings));
             AddBinding(new TriggerBinding(kGroup, "deleteAll", OnDeleteAll));
@@ -228,6 +226,14 @@ namespace AutoBusLines
             HoveredDiagnosticIndex = -1;
         }
 
+        public void SetStopsOnlyStatus(string message)
+        {
+            if (message != null)
+            {
+                m_StopsOnlyStatus?.Update(message);
+            }
+        }
+
         public void SetPlanStatus(string status, string message = null)
         {
             m_PlanStatus.Update(status);
@@ -247,10 +253,6 @@ namespace AutoBusLines
             if (message != null)
             {
                 m_StatusMessage?.Update(message);
-            }
-            if (status == "idle" || status == "ready")
-            {
-                UpdateNetworkStats();
             }
         }
 
@@ -293,44 +295,18 @@ namespace AutoBusLines
             bool nextState = !m_PanelVisible.value;
             if (nextState)
             {
-                SyncSettingsToUI();
-                var generator = World.GetExistingSystemManaged<BusLineGenerator>();
-                generator?.UpdateDiscoveredPrefabs();
-                generator?.UpdateDiscoveredBusVehicles();
-                UpdateStopPrefabOptions();
-                UpdateBusVehicleOptions();
-                UpdateDistrictsList();
-                UpdateNetworkStats();
+                OpenPanel();
             }
             else
             {
-                HoveredRouteId = 0;
-                HoveredStopIndex = -1;
-                HoveredDiagnosticIndex = -1;
+                ClosePanel();
             }
-            m_PanelVisible.Update(nextState);
             log.Info($"Toggle transit planner panel: {nextState}");
-        }
-
-        private void OnOpenPanel()
-        {
-            SyncSettingsToUI();
-            var generator = World.GetExistingSystemManaged<BusLineGenerator>();
-            generator?.UpdateDiscoveredPrefabs();
-            generator?.UpdateDiscoveredBusVehicles();
-            UpdateStopPrefabOptions();
-            UpdateBusVehicleOptions();
-            UpdateDistrictsList();
-            UpdateNetworkStats();
-            m_PanelVisible.Update(true);
         }
 
         private void OnClosePanel()
         {
-            m_PanelVisible.Update(false);
-            HoveredRouteId = 0;
-            HoveredStopIndex = -1;
-            HoveredDiagnosticIndex = -1;
+            ClosePanel();
         }
 
         private void OnGeneratePlan()
@@ -586,17 +562,6 @@ namespace AutoBusLines
             m_SelectedStopPrefab.Update(prefabName);
         }
 
-        private void OnTriggerScan()
-        {
-            log.Info("Manual scan triggered via Plan Panel UI.");
-            var generator = World.GetExistingSystemManaged<BusLineGenerator>();
-            if (generator != null)
-            {
-                generator.RequestGeneration();
-                log.Info("Regeneration requested.");
-            }
-        }
-
         private void OnRepairRoutes()
         {
             log.Info("Manual route repair triggered via Plan Panel UI.");
@@ -624,9 +589,12 @@ namespace AutoBusLines
         {
             log.Info("Delete all bus lines and stops triggered via Plan Panel UI.");
             var generator = World.GetExistingSystemManaged<BusLineGenerator>();
-            if (generator != null)
+            if (generator == null || generator.IsBusy)
+                return;
+
+            generator.DeleteAllBusLinesAndStops();
+            if (!generator.IsBusy)
             {
-                generator.DeleteAllBusLinesAndStops();
                 UpdateNetworkStats();
                 log.Info("Deletion complete.");
             }
@@ -642,20 +610,6 @@ namespace AutoBusLines
             {
                 var generator = World.GetExistingSystemManaged<BusLineGenerator>();
                 generator?.UpdateDiscoveredPrefabs();
-
-                if (Setting.DiscoveredStopPrefabNames.Count == 0)
-                {
-                    Setting.DiscoveredStopPrefabNames.AddRange(new[]
-                    {
-                        "EU_BusStop01",
-                        "EU_BusStop02",
-                        "NA_BusStop01",
-                        "NA_BusStop02",
-                        "EU_BusStopBicycle01",
-                        "NA_BusStopBicycle01",
-                        "Pack7-BusStop01"
-                    });
-                }
             }
 
             var list = new List<object>();
@@ -770,39 +724,6 @@ namespace AutoBusLines
             m_CustomizationStatus?.Update(msg);
         }
 
-        private void OnApplyBothToExisting()
-        {
-            var generator = World.GetExistingSystemManaged<BusLineGenerator>();
-            if (generator == null) return;
-
-            generator.UpdateDiscoveredBusVehicles();
-
-            Entity districtFilter = generator.FindDistrictEntity(m_SelectedDistrict.value);
-            string vehicleSel = Mod.setting?.SelectedBusVehicles ?? "Default";
-            int configuredPrice = Mod.setting?.DefaultTicketPrice ?? 8;
-
-            var busResult = generator.ApplyBusTypeToExistingLines(districtFilter, vehicleSel);
-            var priceResult = generator.ApplyTicketPriceToExistingLines(districtFilter, configuredPrice);
-
-            string priceText = FormatTicketPriceText(configuredPrice);
-            string msg;
-            if (busResult.updatedCount < 0)
-            {
-                msg = priceResult.updatedCount > 0
-                    ? ModLocalization.Status("AppliedTicketPrice", "Updated ticket price to {0} on {1} lines in {2}.", priceText, priceResult.updatedCount, priceResult.districtName) + " " +
-                      ModLocalization.Status("BusRequiresDepotUpgrade", "Selected bus type requires an Electric Bus Depot upgrade.")
-                    : ModLocalization.Status("BusRequiresDepotUpgrade", "Selected bus type requires an Electric Bus Depot upgrade.");
-            }
-            else
-            {
-                int count = math.max(busResult.updatedCount, priceResult.updatedCount);
-                msg = count > 0
-                    ? ModLocalization.Status("AppliedBoth", "Updated bus type and ticket price ({0}) on {1} lines in {2}.", priceText, count, busResult.districtName)
-                    : ModLocalization.Status("NoMatchingLines", "No active bus lines found in {0}.", busResult.districtName);
-            }
-            m_CustomizationStatus?.Update(msg);
-        }
-
         public void UpdateDistrictsList()
         {
             var list = new List<object>();
@@ -887,13 +808,22 @@ namespace AutoBusLines
         private void OnClearUnusedStops()
         {
             var generator = World.GetExistingSystemManaged<BusLineGenerator>();
-            if (generator == null) return;
+            if (generator == null || generator.IsBusy) return;
 
             int distId = m_SelectedDistrict.value;
             Entity districtEntity = generator.FindDistrictEntity(distId);
 
             m_StopsOnlyStatus?.Update(ModLocalization.Status("ScanningUnused", "Scanning for unused bus stops..."));
             var result = generator.ClearUnusedStops(districtEntity);
+            if (result.deletedCount < 0)
+            {
+                int totalQueued = -result.deletedCount;
+                string progressMsg = ModLocalization.Status("RemovingUnusedProgress", "Removing {0} unused roadside bus stops in {1}...", totalQueued, result.districtName);
+                m_StopsOnlyStatus?.Update(progressMsg);
+                log.Info(progressMsg);
+                return;
+            }
+
             string msg = ModLocalization.Status("RemovedUnused", "Removed {0} unused roadside bus stops in {1}.", result.deletedCount, result.districtName);
             m_StopsOnlyStatus?.Update(msg);
             UpdateNetworkStats();

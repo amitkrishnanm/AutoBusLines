@@ -499,15 +499,14 @@ namespace AutoBusLines
                 }
             }
 
-            // 4. Delete all roadside TransportStop entities (excluding permanent stations/depots)
+            // 4. Collect all roadside TransportStop entities (excluding permanent stations/depots)
             var stopQuery = GetEntityQuery(
                 ComponentType.ReadOnly<Game.Routes.TransportStop>(),
                 ComponentType.Exclude<Deleted>(),
                 ComponentType.Exclude<Temp>()
             );
-            int stopCount = 0;
 
-            var affectedRoads = new HashSet<Entity>();
+            var stopsToDelete = new List<PendingStopDeletion>();
             using (var stops = stopQuery.ToEntityArray(Allocator.Temp))
             {
                 for (int i = 0; i < stops.Length; i++)
@@ -543,7 +542,7 @@ namespace AutoBusLines
                         roadOwner = EntityManager.GetComponentData<Game.Common.Owner>(stopEntity).m_Owner;
                     }
 
-                    // Delete roadside bus stops only (check prefab TransportType)
+                    // Queue roadside bus stops only (check prefab TransportType)
                     if (EntityManager.HasComponent<PrefabRef>(stopEntity))
                     {
                         var prefabEntity = EntityManager.GetComponentData<PrefabRef>(stopEntity).m_Prefab;
@@ -552,45 +551,207 @@ namespace AutoBusLines
                             var stopData = EntityManager.GetComponentData<TransportStopData>(prefabEntity);
                             if (stopData.m_TransportType == TransportType.Bus && stopData.m_PassengerTransport)
                             {
-                                if (EntityManager.HasComponent<BoardingVehicle>(stopEntity))
+                                stopsToDelete.Add(new PendingStopDeletion
                                 {
-                                    EntityManager.RemoveComponent<BoardingVehicle>(stopEntity);
-                                }
-
-                                if (!EntityManager.HasComponent<Deleted>(stopEntity))
-                                    EntityManager.AddComponentData(stopEntity, default(Deleted));
-                                if (!EntityManager.HasComponent<Updated>(stopEntity))
-                                    EntityManager.AddComponentData(stopEntity, default(Updated));
-                                if (!EntityManager.HasComponent<BatchesUpdated>(stopEntity))
-                                    EntityManager.AddComponentData(stopEntity, default(BatchesUpdated));
-
-                                if (roadOwner != Entity.Null && EntityManager.Exists(roadOwner) && EntityManager.HasComponent<Edge>(roadOwner))
-                                {
-                                    if (EntityManager.HasBuffer<Game.Objects.SubObject>(roadOwner))
-                                    {
-                                        var subObjects = EntityManager.GetBuffer<Game.Objects.SubObject>(roadOwner);
-                                        for (int s = subObjects.Length - 1; s >= 0; s--)
-                                        {
-                                            if (subObjects[s].m_SubObject == stopEntity)
-                                            {
-                                                subObjects.RemoveAt(s);
-                                            }
-                                        }
-                                        affectedRoads.Add(roadOwner);
-                                    }
-                                    ClearRoadDeadEndNotifications(roadOwner);
-                                }
-
-                                stopCount++;
+                                    StopEntity = stopEntity,
+                                    RoadEntity = roadOwner
+                                });
                             }
                         }
                     }
                 }
             }
 
-            if (affectedRoads.Count > 0)
-                MarkRoadsUpdatedWithNodes(affectedRoads);
+            if (stopsToDelete.Count > 24)
+            {
+                BeginStagedStopDeletion(
+                    stopsToDelete,
+                    clearDeadEndIcons: true,
+                    isClearUnused: false,
+                    districtName: string.Empty,
+                    linesRemoved: lineCount,
+                    waypointsRemoved: waypointCount,
+                    segmentsRemoved: segmentCount,
+                    vehiclesRemoved: vehicleCount);
+                return;
+            }
 
+            var affectedRoads = new HashSet<Entity>();
+            for (int i = 0; i < stopsToDelete.Count; i++)
+            {
+                DeleteStopAndDetachFromRoad(stopsToDelete[i], affectedRoads);
+            }
+
+            if (affectedRoads.Count > 0)
+            {
+                Entity deadEndPrefab = GetDeadEndNotificationPrefab();
+                if (deadEndPrefab != Entity.Null)
+                {
+                    foreach (var road in affectedRoads)
+                        ClearRoadDeadEndNotifications(road, deadEndPrefab);
+                }
+                MarkRoadsUpdatedWithNodes(affectedRoads);
+            }
+
+            FinishDeleteAllBusLinesAndStops(lineCount, waypointCount, segmentCount, vehicleCount, stopsToDelete.Count);
+        }
+
+        private const int DELETE_STOPS_PER_FRAME = 20;
+        private const int DELETE_STOPS_BATCH_MAX = 36;
+
+        private void BeginStagedStopDeletion(
+            List<PendingStopDeletion> stopsToDelete,
+            bool clearDeadEndIcons,
+            bool isClearUnused,
+            string districtName,
+            int linesRemoved = 0,
+            int waypointsRemoved = 0,
+            int segmentsRemoved = 0,
+            int vehiclesRemoved = 0)
+        {
+            stopsToDelete.Sort((a, b) => a.RoadEntity.Index.CompareTo(b.RoadEntity.Index));
+
+            _pendingDeleteStops.Clear();
+            _pendingDeleteStops.AddRange(stopsToDelete);
+            _pendingDeleteIndex = 0;
+            _pendingDeleteClearDeadEndIcons = clearDeadEndIcons;
+            _pendingDeleteIsClearUnused = isClearUnused;
+            _pendingDeleteDistrictName = districtName ?? string.Empty;
+            _pendingDeleteLinesRemoved = linesRemoved;
+            _pendingDeleteWaypointsRemoved = waypointsRemoved;
+            _pendingDeleteSegmentsRemoved = segmentsRemoved;
+            _pendingDeleteVehiclesRemoved = vehiclesRemoved;
+            _resumeGenerationAfterDelete = false;
+            _planningSession = null;
+            _generationStage = GenerationStage.DeletingStops;
+
+            AutoBusLinesUISystem.Instance?.SetBuildProgress(
+                0f,
+                "building",
+                ModLocalization.Status("RemovingStopsProgress", "Removing bus stops {0} / {1} ({2}%)...", 0, _pendingDeleteStops.Count, 0));
+        }
+
+        private void StepDeletingStops()
+        {
+            int total = _pendingDeleteStops.Count;
+            if (_pendingDeleteIndex >= total)
+            {
+                CompleteStagedStopDeletion(total);
+                return;
+            }
+
+            int processed = 0;
+            var batchRoads = new HashSet<Entity>();
+            while (_pendingDeleteIndex < total &&
+                   (processed < DELETE_STOPS_PER_FRAME ||
+                    (batchRoads.Contains(_pendingDeleteStops[_pendingDeleteIndex].RoadEntity) && processed < DELETE_STOPS_BATCH_MAX)))
+            {
+                DeleteStopAndDetachFromRoad(_pendingDeleteStops[_pendingDeleteIndex], batchRoads);
+                _pendingDeleteIndex++;
+                processed++;
+            }
+
+            if (batchRoads.Count > 0)
+            {
+                if (_pendingDeleteClearDeadEndIcons)
+                {
+                    Entity deadEndPrefab = GetDeadEndNotificationPrefab();
+                    if (deadEndPrefab != Entity.Null)
+                    {
+                        foreach (var road in batchRoads)
+                            ClearRoadDeadEndNotifications(road, deadEndPrefab);
+                    }
+                }
+                MarkRoadsUpdatedWithNodes(batchRoads);
+            }
+
+            float progress = (float)_pendingDeleteIndex / math.max(1, total);
+            int pct = (int)math.round(progress * 100f);
+            AutoBusLinesUISystem.Instance?.SetBuildProgress(
+                progress,
+                "building",
+                ModLocalization.Status("RemovingStopsProgress", "Removing bus stops {0} / {1} ({2}%)...", _pendingDeleteIndex, total, pct));
+
+            if (_pendingDeleteIndex >= total)
+            {
+                CompleteStagedStopDeletion(total);
+            }
+        }
+
+        private void CompleteStagedStopDeletion(int total)
+        {
+            bool isClearUnused = _pendingDeleteIsClearUnused;
+            string districtName = _pendingDeleteDistrictName;
+            int linesRemoved = _pendingDeleteLinesRemoved;
+            int waypointsRemoved = _pendingDeleteWaypointsRemoved;
+            int segmentsRemoved = _pendingDeleteSegmentsRemoved;
+            int vehiclesRemoved = _pendingDeleteVehiclesRemoved;
+            bool resumeGeneration = _resumeGenerationAfterDelete;
+
+            _pendingDeleteStops.Clear();
+            _pendingDeleteIndex = 0;
+            _pendingDeleteClearDeadEndIcons = false;
+            _pendingDeleteIsClearUnused = false;
+            _pendingDeleteDistrictName = string.Empty;
+            _resumeGenerationAfterDelete = false;
+
+            if (isClearUnused)
+            {
+                _generationStage = GenerationStage.Idle;
+                string msg = ModLocalization.Status("RemovedUnused", "Removed {0} unused roadside bus stops in {1}.", total, districtName);
+                log.Info($"[ClearUnusedStops] Removed {total} unused roadside bus stops in '{districtName}'.");
+                AutoBusLinesUISystem.Instance?.SetBuildProgress(1f, "idle", "");
+                AutoBusLinesUISystem.Instance?.SetStopsOnlyStatus(msg);
+                AutoBusLinesUISystem.Instance?.UpdateNetworkStats();
+                return;
+            }
+
+            if (resumeGeneration)
+            {
+                FinishDeleteAllBusLinesAndStops(linesRemoved, waypointsRemoved, segmentsRemoved, vehiclesRemoved, total, updateUI: false);
+                _hasRun = false;
+                _isManualRequest = true;
+                _generationStage = GenerationStage.WaitingForCleanup;
+                _waitFrameCounter = 0;
+                return;
+            }
+
+            FinishDeleteAllBusLinesAndStops(linesRemoved, waypointsRemoved, segmentsRemoved, vehiclesRemoved, total, updateUI: true);
+            AutoBusLinesUISystem.Instance?.UpdateNetworkStats();
+        }
+
+        private void DeleteStopAndDetachFromRoad(PendingStopDeletion item, HashSet<Entity> affectedRoads)
+        {
+            Entity stopEntity = item.StopEntity;
+            if (stopEntity == Entity.Null || !EntityManager.Exists(stopEntity) || EntityManager.HasComponent<Deleted>(stopEntity))
+                return;
+
+            if (EntityManager.HasComponent<BoardingVehicle>(stopEntity))
+                EntityManager.RemoveComponent<BoardingVehicle>(stopEntity);
+
+            if (!EntityManager.HasComponent<Deleted>(stopEntity))
+                EntityManager.AddComponentData(stopEntity, default(Deleted));
+            if (!EntityManager.HasComponent<Updated>(stopEntity))
+                EntityManager.AddComponentData(stopEntity, default(Updated));
+            if (!EntityManager.HasComponent<BatchesUpdated>(stopEntity))
+                EntityManager.AddComponentData(stopEntity, default(BatchesUpdated));
+
+            Entity roadOwner = item.RoadEntity;
+            if (roadOwner != Entity.Null && EntityManager.Exists(roadOwner) && EntityManager.HasComponent<Edge>(roadOwner) &&
+                EntityManager.HasBuffer<Game.Objects.SubObject>(roadOwner))
+            {
+                var subObjects = EntityManager.GetBuffer<Game.Objects.SubObject>(roadOwner);
+                for (int s = subObjects.Length - 1; s >= 0; s--)
+                {
+                    if (subObjects[s].m_SubObject == stopEntity)
+                        subObjects.RemoveAt(s);
+                }
+                affectedRoads.Add(roadOwner);
+            }
+        }
+
+        private void FinishDeleteAllBusLinesAndStops(int lineCount, int waypointCount, int segmentCount, int vehicleCount, int stopCount, bool updateUI = true)
+        {
             // 5. Reset system state for regeneration
             _hasRun = false;
             _isManualRequest = false;
@@ -626,8 +787,11 @@ namespace AutoBusLines
             _roadAssigner?.Reset();
             _districtBoundsCache.Clear();
 
-            AutoBusLinesUISystem.Instance?.UpdatePlan(null, 0, ModLocalization.Status("AllRemoved", "All bus lines and stops removed."));
-            AutoBusLinesUISystem.Instance?.SetPlanStatus("idle", ModLocalization.Status("AllRemoved", "All bus lines and stops removed."));
+            if (updateUI)
+            {
+                AutoBusLinesUISystem.Instance?.SetBuildProgress(1f, "idle", ModLocalization.Status("AllRemoved", "All bus lines and stops removed."));
+                AutoBusLinesUISystem.Instance?.UpdatePlan(null, 0, ModLocalization.Status("AllRemoved", "All bus lines and stops removed."));
+            }
 
             log.Info($"Deleted {lineCount} bus lines (with {waypointCount} waypoints, {segmentCount} segments, {vehicleCount} vehicles) and {stopCount} roadside bus stops across the city.");
         }
@@ -1591,19 +1755,25 @@ namespace AutoBusLines
             return true;
         }
 
-        private void ClearRoadDeadEndNotifications(Entity roadEntity)
+        private Entity GetDeadEndNotificationPrefab()
         {
-            if (roadEntity == Entity.Null || !EntityManager.Exists(roadEntity))
-                return;
-
-            // Look up TrafficConfigurationData singleton to identify m_DeadEndNotification
             var trafficConfigQuery = GetEntityQuery(ComponentType.ReadOnly<TrafficConfigurationData>());
             if (trafficConfigQuery.IsEmptyIgnoreFilter)
-                return;
+                return Entity.Null;
 
-            var trafficConfig = trafficConfigQuery.GetSingleton<TrafficConfigurationData>();
-            Entity deadEndPrefab = trafficConfig.m_DeadEndNotification;
-            if (deadEndPrefab == Entity.Null)
+            return trafficConfigQuery.GetSingleton<TrafficConfigurationData>().m_DeadEndNotification;
+        }
+
+        private void ClearRoadDeadEndNotifications(Entity roadEntity)
+        {
+            Entity deadEndPrefab = GetDeadEndNotificationPrefab();
+            if (deadEndPrefab != Entity.Null)
+                ClearRoadDeadEndNotifications(roadEntity, deadEndPrefab);
+        }
+
+        private void ClearRoadDeadEndNotifications(Entity roadEntity, Entity deadEndPrefab)
+        {
+            if (roadEntity == Entity.Null || deadEndPrefab == Entity.Null || !EntityManager.Exists(roadEntity))
                 return;
 
             // Check roadEntity itself
@@ -1803,6 +1973,18 @@ namespace AutoBusLines
                     }
                 }
 
+                if (toursToBuild.Count == 0)
+                {
+                    log.Warn($"ExecuteBuildSelectedPlan: No enabled routes have at least {ABSOLUTE_MIN_STOPS} enabled stops.");
+                    AutoBusLinesUISystem.Instance?.SetBuildProgress(
+                        0f,
+                        "ready",
+                        ModLocalization.Status("NoValidRoutesSelected", "No selected routes have at least {0} enabled stops.", ABSOLUTE_MIN_STOPS));
+                    return;
+                }
+
+                _totalStopsPlaced = 0;
+                _totalStopsActive = 0;
                 _plannedTours = toursToBuild;
                 _activePlan = null;
                 _currentPlanSeed = 0;
@@ -1891,65 +2073,6 @@ namespace AutoBusLines
             public float Length;
             public float3 TangentAtFrom;
             public float3 TangentAtTo;
-        }
-
-        private class SimpleMinHeap
-        {
-            private struct HeapItem
-            {
-                public Entity Node;
-                public float Priority;
-            }
-
-            private List<HeapItem> _items = new List<HeapItem>();
-
-            public int Count => _items.Count;
-
-            public void Enqueue(Entity node, float priority)
-            {
-                _items.Add(new HeapItem { Node = node, Priority = priority });
-                int c = _items.Count - 1;
-                while (c > 0)
-                {
-                    int p = (c - 1) / 2;
-                    if (_items[c].Priority >= _items[p].Priority)
-                        break;
-                    var tmp = _items[c];
-                    _items[c] = _items[p];
-                    _items[p] = tmp;
-                    c = p;
-                }
-            }
-
-            public Entity Dequeue()
-            {
-                if (_items.Count == 0) return Entity.Null;
-                Entity result = _items[0].Node;
-                int last = _items.Count - 1;
-                _items[0] = _items[last];
-                _items.RemoveAt(last);
-                int p = 0;
-                while (true)
-                {
-                    int left = 2 * p + 1;
-                    int right = 2 * p + 2;
-                    int smallest = p;
-
-                    if (left < _items.Count && _items[left].Priority < _items[smallest].Priority)
-                        smallest = left;
-                    if (right < _items.Count && _items[right].Priority < _items[smallest].Priority)
-                        smallest = right;
-
-                    if (smallest == p)
-                        break;
-
-                    var tmp = _items[p];
-                    _items[p] = _items[smallest];
-                    _items[smallest] = tmp;
-                    p = smallest;
-                }
-                return result;
-            }
         }
 
         private void BuildDirectedRoadGraph(

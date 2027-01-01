@@ -299,6 +299,7 @@ namespace AutoBusLines
         private enum GenerationStage
         {
             Idle,
+            DeletingStops,
             WaitingForCleanup,
             PlanningSetup,
             PlanningStops,
@@ -328,7 +329,7 @@ namespace AutoBusLines
             public List<RoadCorridor> AllCorridors;
             public List<BlockSpan> BlockSpans;
             public List<PlacedStop> AllGlobalStops = new List<PlacedStop>();
-            public List<CommittedStopInfo> CommittedStops = new List<CommittedStopInfo>();
+            public CommittedStopIndex CommittedStops = new CommittedStopIndex();
             public HashSet<Entity> BridgeNodes = new HashSet<Entity>();
             public int CurrentSpanIndex = 0;
             public int TotalDistrictSpans = 0;
@@ -381,6 +382,25 @@ namespace AutoBusLines
         private int _currentVirtualStopIndex = 0;
         private int _totalVirtualStopsToCreate = 0;
 
+        private struct PendingStopDeletion
+        {
+            public Entity StopEntity;
+            public Entity RoadEntity;
+        }
+
+        private readonly List<PendingStopDeletion> _pendingDeleteStops = new List<PendingStopDeletion>();
+        private int _pendingDeleteIndex = 0;
+        private bool _pendingDeleteClearDeadEndIcons = false;
+        private bool _pendingDeleteIsClearUnused = false;
+        private string _pendingDeleteDistrictName = "";
+        private int _pendingDeleteLinesRemoved = 0;
+        private int _pendingDeleteWaypointsRemoved = 0;
+        private int _pendingDeleteSegmentsRemoved = 0;
+        private int _pendingDeleteVehiclesRemoved = 0;
+        private bool _resumeGenerationAfterDelete = false;
+
+        public bool IsBusy => _generationStage != GenerationStage.Idle;
+
         private bool _hasRun = false;
         private bool _isManualRequest = false;
         private bool _isRepairRequested = false;
@@ -420,6 +440,33 @@ namespace AutoBusLines
             public Entity RoadEntity;
             public int CorridorIndex;
             public int SpanId;
+        }
+
+        private sealed class CommittedStopIndex
+        {
+            public const float CellSize = 200f;
+            private readonly Dictionary<long, List<CommittedStopInfo>> _cells = new Dictionary<long, List<CommittedStopInfo>>();
+
+            public static long CellKey(int cx, int cz) => ((long)cx << 32) ^ (uint)cz;
+
+            public void Add(CommittedStopInfo info)
+            {
+                int cx = (int)math.floor(info.Position.x / CellSize);
+                int cz = (int)math.floor(info.Position.z / CellSize);
+                long key = CellKey(cx, cz);
+                if (!_cells.TryGetValue(key, out var list))
+                {
+                    list = new List<CommittedStopInfo>(4);
+                    _cells[key] = list;
+                }
+                list.Add(info);
+            }
+
+            public List<CommittedStopInfo> GetCell(int cx, int cz)
+            {
+                _cells.TryGetValue(CellKey(cx, cz), out var list);
+                return list;
+            }
         }
 
         public struct PlacedStop
@@ -629,6 +676,12 @@ namespace AutoBusLines
             _virtualToRealEntityMap.Clear();
             _currentVirtualStopIndex = 0;
             _totalVirtualStopsToCreate = 0;
+            _pendingDeleteStops.Clear();
+            _pendingDeleteIndex = 0;
+            _pendingDeleteClearDeadEndIcons = false;
+            _pendingDeleteIsClearUnused = false;
+            _pendingDeleteDistrictName = "";
+            _resumeGenerationAfterDelete = false;
             AutoBusLinesUISystem.Instance?.SetBuildProgress(0f, "idle", "");
 
             _depotFinder?.Reset();
@@ -647,6 +700,12 @@ namespace AutoBusLines
 
             // Wipe previously generated bus lines and roadside stops so new settings/density apply cleanly
             DeleteAllBusLinesAndStops();
+
+            if (_generationStage == GenerationStage.DeletingStops)
+            {
+                _resumeGenerationAfterDelete = true;
+                return;
+            }
 
             _hasRun = false;
             _isManualRequest = true;
@@ -736,6 +795,12 @@ namespace AutoBusLines
         protected override void OnUpdate()
         {
             FlushPendingVehicleModelAssignments();
+
+            if (_generationStage == GenerationStage.DeletingStops)
+            {
+                StepDeletingStops();
+                return;
+            }
 
             // Stage 1: Wait for any pending cleanup from previous runs to settle
             if (_generationStage == GenerationStage.WaitingForCleanup)
@@ -1217,6 +1282,7 @@ namespace AutoBusLines
 
                 AutoBusLinesUISystem.Instance?.SetBuildProgress(1f, "idle", ModLocalization.Status("BuiltLines", "Successfully built {0} bus lines with {1} stops!", lineCount, _totalStopsPlaced));
                 AutoBusLinesUISystem.Instance?.UpdatePlan(null, 0, ModLocalization.Status("BuiltLines", "Successfully built {0} bus lines with {1} stops!", lineCount, _totalStopsPlaced));
+                AutoBusLinesUISystem.Instance?.UpdateNetworkStats();
                 return;
             }
 
@@ -1427,7 +1493,7 @@ namespace AutoBusLines
             if (minStopsPerLine < ABSOLUTE_MIN_STOPS) minStopsPerLine = ABSOLUTE_MIN_STOPS;
             if (maxStopsPerLine < minStopsPerLine) maxStopsPerLine = minStopsPerLine;
             if (maxRouteLength < 2000f) maxRouteLength = 2000f;
-            if (targetSpacing < 50f) targetSpacing = 50f;
+            if (targetSpacing < 60f) targetSpacing = 60f;
             if (targetSpacing > 1000f) targetSpacing = 1000f;
 
             state.MinStopsPerLine = minStopsPerLine;
@@ -1884,113 +1950,6 @@ namespace AutoBusLines
 
             log.Info($"Stage 1 Complete: Placed {_totalStopsPlaced} roadside bus stops and planned {_plannedTours.Count} bus lines. Yielding {INDEXING_DELAY_FRAMES} simulation frames for spatial quadtrees and net indexing to settle before drawing routes...");
             return;
-        }
-
-        public string GetNetworkStatsJson()
-        {
-            int existingLines = 0;
-            int brokenLines = 0;
-            int existingStops = 0;
-            int depots = 0;
-
-            var lineQuery = GetEntityQuery(new EntityQueryDesc
-            {
-                All = new ComponentType[]
-                {
-                    ComponentType.ReadOnly<Game.Routes.TransportLine>(),
-                    ComponentType.ReadOnly<PrefabRef>(),
-                },
-                None = new ComponentType[]
-                {
-                    ComponentType.ReadOnly<Deleted>(),
-                    ComponentType.ReadOnly<Game.Tools.Temp>(),
-                }
-            });
-
-            using (var lines = lineQuery.ToEntityArray(Allocator.Temp))
-            {
-                for (int i = 0; i < lines.Length; i++)
-                {
-                    Entity lineEnt = lines[i];
-                    if (!EntityManager.HasComponent<PrefabRef>(lineEnt)) continue;
-                    var prefabRef = EntityManager.GetComponentData<PrefabRef>(lineEnt);
-                    if (!EntityManager.HasComponent<TransportLineData>(prefabRef.m_Prefab)) continue;
-                    var lineData = EntityManager.GetComponentData<TransportLineData>(prefabRef.m_Prefab);
-                    if (lineData.m_TransportType != TransportType.Bus || !lineData.m_PassengerTransport) continue;
-
-                    existingLines++;
-                    if (EntityManager.HasBuffer<RouteSegment>(lineEnt))
-                    {
-                        var segs = EntityManager.GetBuffer<RouteSegment>(lineEnt);
-                        for (int s = 0; s < segs.Length; s++)
-                        {
-                            Entity segEnt = segs[s].m_Segment;
-                            if (!EntityManager.Exists(segEnt) || EntityManager.HasComponent<Deleted>(segEnt)) continue;
-                            if (!IsSegmentPathPending(segEnt) && IsSegmentBrokenCompleted(segEnt))
-                            {
-                                brokenLines++;
-                                break;
-                            }
-                        }
-                    }
-                }
-            }
-
-            var stopQuery = GetEntityQuery(new EntityQueryDesc
-            {
-                All = new ComponentType[]
-                {
-                    ComponentType.ReadOnly<Game.Routes.BusStop>(),
-                    ComponentType.ReadOnly<Game.Routes.TransportStop>(),
-                },
-                None = new ComponentType[]
-                {
-                    ComponentType.ReadOnly<Deleted>(),
-                    ComponentType.ReadOnly<Game.Tools.Temp>(),
-                    ComponentType.ReadOnly<Game.Objects.OutsideConnection>(),
-                    ComponentType.ReadOnly<Game.Net.OutsideConnection>(),
-                }
-            });
-            existingStops = stopQuery.CalculateEntityCount();
-
-            var depotQuery = GetEntityQuery(new EntityQueryDesc
-            {
-                All = new ComponentType[]
-                {
-                    ComponentType.ReadOnly<Game.Buildings.TransportDepot>(),
-                    ComponentType.ReadOnly<PrefabRef>(),
-                },
-                None = new ComponentType[]
-                {
-                    ComponentType.ReadOnly<Deleted>(),
-                    ComponentType.ReadOnly<Game.Tools.Temp>(),
-                }
-            });
-
-            using (var depotArr = depotQuery.ToEntityArray(Allocator.Temp))
-            {
-                for (int i = 0; i < depotArr.Length; i++)
-                {
-                    Entity dep = depotArr[i];
-                    if (!EntityManager.HasComponent<PrefabRef>(dep)) continue;
-                    var prefabRef = EntityManager.GetComponentData<PrefabRef>(dep);
-                    TransportDepotData depotData = EntityManager.HasComponent<TransportDepotData>(prefabRef.m_Prefab)
-                        ? EntityManager.GetComponentData<TransportDepotData>(prefabRef.m_Prefab)
-                        : default;
-                    if (EntityManager.HasBuffer<Game.Buildings.InstalledUpgrade>(dep))
-                    {
-                        var upgrades = EntityManager.GetBuffer<Game.Buildings.InstalledUpgrade>(dep);
-                        UpgradeUtils.CombineStats(EntityManager, ref depotData, upgrades);
-                    }
-                    if (depotData.m_TransportType == TransportType.Bus)
-                    {
-                        depots++;
-                    }
-                }
-            }
-
-            int issues = brokenLines + (depots == 0 ? 1 : 0);
-            return $"{{\"ExistingLineCount\":{existingLines},\"ExistingStopCount\":{existingStops},\"BusDepotCount\":{depots},\"BrokenLineCount\":{brokenLines},\"Issues\":{issues}}}";
         }
 
     }

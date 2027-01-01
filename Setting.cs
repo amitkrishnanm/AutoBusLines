@@ -107,9 +107,6 @@ namespace AutoBusLines
         public static int TicketPriceMax = 50;
         public static int TicketPriceGameDefault = 8;
 
-        public static int SpacingVersion = 1;
-        public static int GetSpacingVersion() => SpacingVersion;
-
         [SettingsUIHidden]
         public string SelectedStopPrefab { get; set; } = "All";
 
@@ -214,7 +211,6 @@ namespace AutoBusLines
                     case StopDensityMode.Custom:
                         break;
                 }
-                SpacingVersion++;
             }
         }
 
@@ -241,7 +237,6 @@ namespace AutoBusLines
                         _stopDensity = StopDensityMode.Custom;
                     }
                 }
-                SpacingVersion++;
             }
         }
 

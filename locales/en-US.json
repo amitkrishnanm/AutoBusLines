@@ -239,5 +239,8 @@
   "AutoBusLines.Status.DiagOneWayTitle": "One-Way Dead End / Trap",
   "AutoBusLines.Status.DiagOneWayDetail": "{0}m one-way road branch cannot complete a round-trip to a Bus Depot.",
   "AutoBusLines.Status.DiagBrokenLineTitle": "Broken Bus Line: {0}",
-  "AutoBusLines.Status.DiagBrokenLineDetail": "Pathfinding failed between stops — run Repair in Settings or check road connections."
+  "AutoBusLines.Status.DiagBrokenLineDetail": "Pathfinding failed between stops — run Repair in Settings or check road connections.",
+  "AutoBusLines.Status.NoValidRoutesSelected": "No selected routes have at least {0} enabled stops.",
+  "AutoBusLines.Status.RemovingStopsProgress": "Removing bus stops {0} / {1} ({2}%)...",
+  "AutoBusLines.Status.RemovingUnusedProgress": "Removing {0} unused roadside bus stops in {1}..."
 }

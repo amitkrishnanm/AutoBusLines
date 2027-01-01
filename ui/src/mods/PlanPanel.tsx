@@ -90,7 +90,6 @@ const lineColorModeBinding = bindValue<string>("autoBusLines", "lineColorMode", 
 const buildProgressBinding = bindValue<number>("autoBusLines", "buildProgress", 0);
 
 // Settings bindings
-const enablePlanModeBinding = bindValue<boolean>("autoBusLines", "enablePlanMode", true);
 const connectTransitHubsBinding = bindValue<boolean>("autoBusLines", "connectTransitHubs", false);
 const excludeDeadEndsBinding = bindValue<boolean>("autoBusLines", "excludeDeadEnds", false);
 const preserveBikeLanesBinding = bindValue<boolean>("autoBusLines", "preserveBikeLanesAtBusStops", false);
@@ -440,7 +439,6 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
     const buildProgress = useValue(buildProgressBinding);
 
     // Settings values
-    const enablePlanMode = useValue(enablePlanModeBinding);
     const connectTransitHubs = useValue(connectTransitHubsBinding);
     const excludeDeadEnds = useValue(excludeDeadEndsBinding);
     const deadEndThreshold = useValue(deadEndThresholdBinding);
@@ -965,6 +963,182 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
         </div>
     );
 
+    const renderSpacingAndDeadEndControls = (isStopsTab: boolean) => (
+        <>
+            <div className={styles.settingsRow}>
+                <div className={styles.settingInfo}>
+                    <span className={styles.settingTitle}>
+                        {isStopsTab ? t("Stops.Density", "Stop Density") : t("Settings.Density", "Bus Stop Density")}
+                    </span>
+                    <span className={styles.settingDesc}>
+                        {isStopsTab
+                            ? t("Stops.Density.Desc", "Corridor placement frequency.")
+                            : t("Settings.Density.Desc", "Preset corridor density or custom target distance.")}
+                    </span>
+                </div>
+                <div className={styles.settingControl}>
+                    <div className={styles.pillGroup}>
+                        {densityModes.map((mode) => (
+                            <button
+                                key={mode}
+                                type="button"
+                                className={`${styles.pillBtn} ${(stopDensity || "Balanced").toLowerCase() === mode.toLowerCase() ? styles.pillActive : ""}`}
+                                onClick={() => trigger("autoBusLines", "setStopDensity", mode)}
+                            >
+                                {t(`Density.${mode}`, mode)}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            </div>
+
+            <div className={styles.settingsRowStacked}>
+                <div className={styles.settingInfo}>
+                    <span className={styles.settingTitle}>
+                        {t("Spacing.Title", "Target Stop Spacing")}
+                        <span className={styles.prefabCounterBadge}>{targetSpacing || 200} m</span>
+                    </span>
+                    <span className={styles.settingDesc}>
+                        {isStopsTab
+                            ? t("Stops.Spacing.Desc", "Spacing interval between bus stops along road corridors.")
+                            : t("Settings.Spacing.Desc", "Distance between bus stops along roads and corridors.")}
+                    </span>
+                </div>
+                <SliderInput
+                    value={targetSpacing || 200}
+                    min={60}
+                    max={1000}
+                    step={10}
+                    unit="m"
+                    multiplier={1}
+                    onChange={(val) => trigger("autoBusLines", "setTargetSpacing", val)}
+                />
+                <div className={styles.presetGroup}>
+                    {[75, 120, 200, 350, 600, 1000].map((dist) => (
+                        <button
+                            key={dist}
+                            type="button"
+                            className={`${styles.presetBtn} ${targetSpacing === dist ? styles.presetActive : ""}`}
+                            onClick={() => trigger("autoBusLines", "setTargetSpacing", dist)}
+                        >
+                            {dist}m
+                        </button>
+                    ))}
+                </div>
+            </div>
+
+            <div className={styles.settingsRow}>
+                <div className={styles.settingInfo}>
+                    <span className={styles.settingTitle}>{t("DeadEnd.Title", "Prevent Dead End Stops")}</span>
+                    <span className={styles.settingDesc}>
+                        {isStopsTab
+                            ? t("Stops.DeadEnd.Desc", "Skip cul-de-sacs and dead-end streets to prevent problematic bus turns.")
+                            : t("Settings.DeadEnd.Desc", "Exclude cul-de-sacs and dead-end roads from stop placement to avoid difficult U-turns.")}
+                    </span>
+                </div>
+                <div className={styles.settingControl}>
+                    <ToggleSwitch
+                        checked={excludeDeadEnds}
+                        onChange={(checked) => trigger("autoBusLines", "setExcludeDeadEnds", checked)}
+                    />
+                </div>
+            </div>
+
+            {excludeDeadEnds && (
+                <div className={styles.settingsRowStacked}>
+                    <div className={styles.settingInfo}>
+                        <span className={styles.settingTitle}>
+                            {t("DeadEnd.Threshold", "Long Dead-End Threshold")}
+                            <span className={styles.prefabCounterBadge}>{deadEndThreshold || 300} m</span>
+                        </span>
+                        <span className={styles.settingDesc}>
+                            {t("DeadEnd.Threshold.Desc", "Allow bus stops on dead-end roads if their length exceeds this distance.")}
+                        </span>
+                    </div>
+                    <SliderInput
+                        value={deadEndThreshold || 300}
+                        min={50}
+                        max={2000}
+                        step={25}
+                        unit="m"
+                        multiplier={1}
+                        onChange={(val) => trigger("autoBusLines", "setDeadEndThreshold", val)}
+                    />
+                    <div className={styles.presetGroup}>
+                        {[100, 200, 350, 500, 800].map((dist) => (
+                            <button
+                                key={dist}
+                                type="button"
+                                className={`${styles.presetBtn} ${deadEndThreshold === dist ? styles.presetActive : ""}`}
+                                onClick={() => trigger("autoBusLines", "setDeadEndThreshold", dist)}
+                            >
+                                {dist}m
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            )}
+        </>
+    );
+
+    const renderStopModelSelector = (isStopsTab: boolean) => {
+        const badgeText = selectedPrefabSet.size === prefabOptions.length
+            ? t("Prefab.AllSelectedMix", "All Selected (Random Mix)")
+            : isStopsTab
+            ? t("Prefab.CountActiveMix", "{0} of {1} Active (Random Mix)", selectedPrefabSet.size, prefabOptions.length)
+            : t("Prefab.CountActive", "{0} of {1} Active", selectedPrefabSet.size, prefabOptions.length);
+
+        const content = (
+            <>
+                <div className={styles.prefabSectionHeader}>
+                    <div className={styles.settingInfo}>
+                        {isStopsTab ? (
+                            <div style={{ display: "flex", flexDirection: "row", alignItems: "center", flexWrap: "wrap" }}>
+                                <span className={styles.settingsGroupTitle}>{t("Prefab.Models", "Bus Stop Models")}</span>
+                                <span className={styles.prefabCounterBadge}>{badgeText}</span>
+                            </div>
+                        ) : (
+                            <span className={styles.settingTitle}>
+                                {t("Prefab.Models", "Bus Stop Models")}
+                                <span className={styles.prefabCounterBadge}>{badgeText}</span>
+                            </span>
+                        )}
+                        <span className={styles.settingDesc}>
+                            {t("Prefab.Desc", "Select which bus stop models to spawn. Multiple selections will be randomly mixed along routes.")}
+                        </span>
+                    </div>
+                    <div className={styles.prefabQuickActions}>
+                        <button
+                            type="button"
+                            className={styles.prefabQuickBtn}
+                            onClick={() => selectBusStopKind(true)}
+                        >
+                            {t("Prefab.SheltersOnly", "Shelters")}
+                        </button>
+                        <button
+                            type="button"
+                            className={styles.prefabQuickBtn}
+                            onClick={() => selectBusStopKind(false)}
+                        >
+                            {t("Prefab.SignsOnly", "Signs")}
+                        </button>
+                        <button
+                            type="button"
+                            className={styles.prefabQuickBtn}
+                            onClick={selectAllPrefabs}
+                            disabled={selectedPrefabSet.size === prefabOptions.length}
+                        >
+                            {t("Prefab.SelectAll", "Select All")}
+                        </button>
+                    </div>
+                </div>
+                {renderPrefabGrid()}
+            </>
+        );
+
+        return isStopsTab ? content : <div className={styles.settingsRowStacked}>{content}</div>;
+    };
+
     const renderStopsGenerator = () => (
         <Scrollable vertical trackVisibility="always" key="stops-scroll" className={styles.settingsScrollable}>
             <div className={styles.settingsList}>
@@ -984,156 +1158,12 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                 {/* Spacing & Density Configuration */}
                 <div className={styles.settingsGroup}>
                     <div className={styles.settingsGroupTitle}>{t("Stops.DensityGroup", "Stop Density & Spacing")}</div>
-
-                    <div className={styles.settingsRow}>
-                        <div className={styles.settingInfo}>
-                            <span className={styles.settingTitle}>{t("Stops.Density", "Stop Density")}</span>
-                            <span className={styles.settingDesc}>
-                                {t("Stops.Density.Desc", "Corridor placement frequency.")}
-                            </span>
-                        </div>
-                        <div className={styles.settingControl}>
-                            <div className={styles.pillGroup}>
-                                {densityModes.map((mode) => (
-                                    <button
-                                        key={mode}
-                                        type="button"
-                                        className={`${styles.pillBtn} ${(stopDensity || "Balanced").toLowerCase() === mode.toLowerCase() ? styles.pillActive : ""}`}
-                                        onClick={() => trigger("autoBusLines", "setStopDensity", mode)}
-                                    >
-                                        {t(`Density.${mode}`, mode)}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className={styles.settingsRowStacked}>
-                        <div className={styles.settingInfo}>
-                            <span className={styles.settingTitle}>
-                                {t("Spacing.Title", "Target Stop Spacing")}
-                                <span className={styles.prefabCounterBadge}>{targetSpacing || 200} m</span>
-                            </span>
-                            <span className={styles.settingDesc}>
-                                {t("Stops.Spacing.Desc", "Spacing interval between bus stops along road corridors.")}
-                            </span>
-                        </div>
-                        <SliderInput
-                            value={targetSpacing || 200}
-                            min={60}
-                            max={1000}
-                            step={10}
-                            unit="m"
-                            multiplier={1}
-                            onChange={(val) => trigger("autoBusLines", "setTargetSpacing", val)}
-                        />
-                        <div className={styles.presetGroup}>
-                            {[75, 120, 200, 350, 600, 1000].map((dist) => (
-                                <button
-                                    key={dist}
-                                    type="button"
-                                    className={`${styles.presetBtn} ${targetSpacing === dist ? styles.presetActive : ""}`}
-                                    onClick={() => trigger("autoBusLines", "setTargetSpacing", dist)}
-                                >
-                                    {dist}m
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-
-                    <div className={styles.settingsRow}>
-                        <div className={styles.settingInfo}>
-                            <span className={styles.settingTitle}>{t("DeadEnd.Title", "Prevent Dead End Stops")}</span>
-                            <span className={styles.settingDesc}>
-                                {t("Stops.DeadEnd.Desc", "Skip cul-de-sacs and dead-end streets to prevent problematic bus turns.")}
-                            </span>
-                        </div>
-                        <div className={styles.settingControl}>
-                            <ToggleSwitch
-                                checked={excludeDeadEnds}
-                                onChange={(checked) => trigger("autoBusLines", "setExcludeDeadEnds", checked)}
-                            />
-                        </div>
-                    </div>
-
-                    {excludeDeadEnds && (
-                        <div className={styles.settingsRowStacked}>
-                            <div className={styles.settingInfo}>
-                                <span className={styles.settingTitle}>
-                                    {t("DeadEnd.Threshold", "Long Dead-End Threshold")}
-                                    <span className={styles.prefabCounterBadge}>{deadEndThreshold || 300} m</span>
-                                </span>
-                                <span className={styles.settingDesc}>
-                                    {t("DeadEnd.Threshold.Desc", "Allow bus stops on dead-end roads if their length exceeds this distance.")}
-                                </span>
-                            </div>
-                            <SliderInput
-                                value={deadEndThreshold || 300}
-                                min={50}
-                                max={2000}
-                                step={25}
-                                unit="m"
-                                multiplier={1}
-                                onChange={(val) => trigger("autoBusLines", "setDeadEndThreshold", val)}
-                            />
-                            <div className={styles.presetGroup}>
-                                {[100, 200, 350, 500, 800].map((dist) => (
-                                    <button
-                                        key={dist}
-                                        type="button"
-                                        className={`${styles.presetBtn} ${deadEndThreshold === dist ? styles.presetActive : ""}`}
-                                        onClick={() => trigger("autoBusLines", "setDeadEndThreshold", dist)}
-                                    >
-                                        {dist}m
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-                    )}
+                    {renderSpacingAndDeadEndControls(true)}
                 </div>
 
                 {/* Bus Stop Model Picker */}
                 <div className={styles.settingsGroup}>
-                    <div className={styles.prefabSectionHeader}>
-                        <div className={styles.settingInfo}>
-                            <div style={{ display: "flex", flexDirection: "row", alignItems: "center", flexWrap: "wrap" }}>
-                                <span className={styles.settingsGroupTitle}>{t("Prefab.Models", "Bus Stop Models")}</span>
-                                <span className={styles.prefabCounterBadge}>
-                                    {selectedPrefabSet.size === prefabOptions.length
-                                        ? t("Prefab.AllSelectedMix", "All Selected (Random Mix)")
-                                        : t("Prefab.CountActiveMix", "{0} of {1} Active (Random Mix)", selectedPrefabSet.size, prefabOptions.length)}
-                                </span>
-                            </div>
-                            <span className={styles.settingDesc}>
-                                {t("Prefab.Desc", "Select which bus stop models to spawn. Multiple selections will be randomly mixed along routes.")}
-                            </span>
-                        </div>
-                        <div className={styles.prefabQuickActions}>
-                            <button
-                                type="button"
-                                className={styles.prefabQuickBtn}
-                                onClick={() => selectBusStopKind(true)}
-                            >
-                                {t("Prefab.SheltersOnly", "Shelters")}
-                            </button>
-                            <button
-                                type="button"
-                                className={styles.prefabQuickBtn}
-                                onClick={() => selectBusStopKind(false)}
-                            >
-                                {t("Prefab.SignsOnly", "Signs")}
-                            </button>
-                            <button
-                                type="button"
-                                className={styles.prefabQuickBtn}
-                                onClick={selectAllPrefabs}
-                                disabled={selectedPrefabSet.size === prefabOptions.length}
-                            >
-                                {t("Prefab.SelectAll", "Select All")}
-                            </button>
-                        </div>
-                    </div>
-                    {renderPrefabGrid()}
+                    {renderStopModelSelector(true)}
                 </div>
 
                 {/* Stop Placement Actions */}
@@ -1156,6 +1186,7 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                             <button
                                 type="button"
                                 className={`${styles.maintBtn} ${styles.scanBtn}`}
+                                disabled={planStatus === "planning" || planStatus === "building"}
                                 onClick={() => trigger("autoBusLines", "placeStopsOnly")}
                             >
                                 <Icon src="Media/Game/Icons/BusStop.svg" className={styles.maintBtnIcon} />
@@ -1178,6 +1209,7 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                             <button
                                 type="button"
                                 className={`${styles.maintBtn} ${styles.deleteBtn}`}
+                                disabled={planStatus === "planning" || planStatus === "building"}
                                 onClick={() => confirmAndExecute(
                                     t("Stops.Clear.ConfirmTitle", "Clear Unused Bus Stops"),
                                     t("Stops.Clear.ConfirmMsg", "Remove all roadside bus stops in \"{0}\" that are not currently assigned to any transit line? Stations and depots will be preserved.", selectedDistrictName),
@@ -1190,6 +1222,23 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                         </div>
                     </div>
                 </div>
+
+                {(planStatus === "planning" || planStatus === "building") && (
+                    <div className={styles.progressBanner}>
+                        <div className={styles.progressHeader}>
+                            <span className={styles.progressStatusText}>
+                                {statusMessage || t("Progress.Building", "Building transit network...")}
+                            </span>
+                            <span className={styles.progressPercent}>{Math.round(buildProgress * 100)}%</span>
+                        </div>
+                        <div className={styles.progressBar}>
+                            <div
+                                className={styles.progressBarFill}
+                                style={{ width: `${Math.max(4, Math.min(100, Math.round(buildProgress * 100)))}%` }}
+                            />
+                        </div>
+                    </div>
+                )}
 
                 {stopsOnlyStatus && (
                     <div className={styles.successBanner}>
@@ -1472,155 +1521,8 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                 {/* Stop Placement Defaults */}
                 <div className={styles.settingsGroup}>
                     <div className={styles.settingsGroupTitle}>{t("Settings.Defaults", "Default Stop Placement & Spacing")}</div>
-
-                    <div className={styles.settingsRow}>
-                        <div className={styles.settingInfo}>
-                            <span className={styles.settingTitle}>{t("Settings.Density", "Bus Stop Density")}</span>
-                            <span className={styles.settingDesc}>
-                                {t("Settings.Density.Desc", "Preset corridor density or custom target distance.")}
-                            </span>
-                        </div>
-                        <div className={styles.settingControl}>
-                            <div className={styles.pillGroup}>
-                                {densityModes.map((mode) => (
-                                    <button
-                                        key={mode}
-                                        type="button"
-                                        className={`${styles.pillBtn} ${(stopDensity || "Balanced").toLowerCase() === mode.toLowerCase() ? styles.pillActive : ""}`}
-                                        onClick={() => trigger("autoBusLines", "setStopDensity", mode)}
-                                    >
-                                        {t(`Density.${mode}`, mode)}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className={styles.settingsRowStacked}>
-                        <div className={styles.settingInfo}>
-                            <span className={styles.settingTitle}>
-                                {t("Spacing.Title", "Target Stop Spacing")}
-                                <span className={styles.prefabCounterBadge}>{targetSpacing || 200} m</span>
-                            </span>
-                            <span className={styles.settingDesc}>
-                                {t("Settings.Spacing.Desc", "Distance between bus stops along roads and corridors.")}
-                            </span>
-                        </div>
-                        <SliderInput
-                            value={targetSpacing || 200}
-                            min={60}
-                            max={1000}
-                            step={10}
-                            unit="m"
-                            multiplier={1}
-                            onChange={(val) => trigger("autoBusLines", "setTargetSpacing", val)}
-                        />
-                        <div className={styles.presetGroup}>
-                            {[75, 120, 200, 350, 600, 1000].map((dist) => (
-                                <button
-                                    key={dist}
-                                    type="button"
-                                    className={`${styles.presetBtn} ${targetSpacing === dist ? styles.presetActive : ""}`}
-                                    onClick={() => trigger("autoBusLines", "setTargetSpacing", dist)}
-                                >
-                                    {dist}m
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-
-                    <div className={styles.settingsRow}>
-                        <div className={styles.settingInfo}>
-                            <span className={styles.settingTitle}>{t("DeadEnd.Title", "Prevent Dead End Stops")}</span>
-                            <span className={styles.settingDesc}>
-                                {t("Settings.DeadEnd.Desc", "Exclude cul-de-sacs and dead-end roads from stop placement to avoid difficult U-turns.")}
-                            </span>
-                        </div>
-                        <div className={styles.settingControl}>
-                            <ToggleSwitch
-                                checked={excludeDeadEnds}
-                                onChange={(checked) => trigger("autoBusLines", "setExcludeDeadEnds", checked)}
-                            />
-                        </div>
-                    </div>
-
-                    {excludeDeadEnds && (
-                        <div className={styles.settingsRowStacked}>
-                            <div className={styles.settingInfo}>
-                                <span className={styles.settingTitle}>
-                                    {t("DeadEnd.Threshold", "Long Dead-End Threshold")}
-                                    <span className={styles.prefabCounterBadge}>{deadEndThreshold || 300} m</span>
-                                </span>
-                                <span className={styles.settingDesc}>
-                                    {t("DeadEnd.Threshold.Desc", "Allow bus stops on dead-end roads if their length exceeds this distance.")}
-                                </span>
-                            </div>
-                            <SliderInput
-                                value={deadEndThreshold || 300}
-                                min={50}
-                                max={2000}
-                                step={25}
-                                unit="m"
-                                multiplier={1}
-                                onChange={(val) => trigger("autoBusLines", "setDeadEndThreshold", val)}
-                            />
-                            <div className={styles.presetGroup}>
-                                {[100, 200, 350, 500, 800].map((dist) => (
-                                    <button
-                                        key={dist}
-                                        type="button"
-                                        className={`${styles.presetBtn} ${deadEndThreshold === dist ? styles.presetActive : ""}`}
-                                        onClick={() => trigger("autoBusLines", "setDeadEndThreshold", dist)}
-                                    >
-                                        {dist}m
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-                    )}
-
-                    <div className={styles.settingsRowStacked}>
-                        <div className={styles.prefabSectionHeader}>
-                            <div className={styles.settingInfo}>
-                                <span className={styles.settingTitle}>
-                                    {t("Prefab.Models", "Bus Stop Models")}
-                                    <span className={styles.prefabCounterBadge}>
-                                        {selectedPrefabSet.size === prefabOptions.length
-                                            ? t("Prefab.AllSelectedMix", "All Selected (Random Mix)")
-                                            : t("Prefab.CountActive", "{0} of {1} Active", selectedPrefabSet.size, prefabOptions.length)}
-                                    </span>
-                                </span>
-                                <span className={styles.settingDesc}>
-                                    {t("Prefab.Desc", "Select which bus stop models to spawn. Multiple selections will be randomly mixed along routes.")}
-                                </span>
-                            </div>
-                            <div className={styles.prefabQuickActions}>
-                                <button
-                                    type="button"
-                                    className={styles.prefabQuickBtn}
-                                    onClick={() => selectBusStopKind(true)}
-                                >
-                                    {t("Prefab.SheltersOnly", "Shelters")}
-                                </button>
-                                <button
-                                    type="button"
-                                    className={styles.prefabQuickBtn}
-                                    onClick={() => selectBusStopKind(false)}
-                                >
-                                    {t("Prefab.SignsOnly", "Signs")}
-                                </button>
-                                <button
-                                    type="button"
-                                    className={styles.prefabQuickBtn}
-                                    onClick={selectAllPrefabs}
-                                    disabled={selectedPrefabSet.size === prefabOptions.length}
-                                >
-                                    {t("Prefab.SelectAll", "Select All")}
-                                </button>
-                            </div>
-                        </div>
-                        {renderPrefabGrid()}
-                    </div>
+                    {renderSpacingAndDeadEndControls(false)}
+                    {renderStopModelSelector(false)}
 
                     <div className={styles.settingsRow}>
                         <div className={styles.settingInfo}>
@@ -1723,6 +1625,7 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                             <button
                                 type="button"
                                 className={`${styles.maintBtn} ${styles.deleteBtn}`}
+                                disabled={planStatus === "planning" || planStatus === "building"}
                                 onClick={() => confirmAndExecute(
                                     t("Settings.DeleteAll.Title", "Delete All Lines & Stops"),
                                     t("Settings.DeleteAll.ConfirmMsg", "Warning: This action deletes ALL bus transit lines and roadside bus stops in your city, including lines and stops you created manually. Stations and depots will be preserved. This action cannot be undone."),
@@ -1734,6 +1637,23 @@ export const PlanPanel: React.FC<PlanPanelProps> = ({ onClose }) => {
                             </button>
                         </div>
                     </div>
+
+                    {(planStatus === "planning" || planStatus === "building") && (
+                        <div className={styles.progressBanner} style={{ marginTop: "8rem" }}>
+                            <div className={styles.progressHeader}>
+                                <span className={styles.progressStatusText}>
+                                    {statusMessage || t("Progress.Building", "Building transit network...")}
+                                </span>
+                                <span className={styles.progressPercent}>{Math.round(buildProgress * 100)}%</span>
+                            </div>
+                            <div className={styles.progressBar}>
+                                <div
+                                    className={styles.progressBarFill}
+                                    style={{ width: `${Math.max(4, Math.min(100, Math.round(buildProgress * 100)))}%` }}
+                                />
+                            </div>
+                        </div>
+                    )}
                 </div>
 
                 <div style={{ textAlign: "center", padding: "6rem 0 2rem 0", color: "#64748b", fontSize: "10.5rem" }}>
