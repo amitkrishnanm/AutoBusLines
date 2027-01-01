@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="AutoBusLines">
+      <HintPath>..\bin\Release\net48\AutoBusLines.dll</HintPath>
+    </Reference>
+    <Reference Include="Unity.Entities">
+      <HintPath>X:\Cities - Skylines II\Cities2_Data\Managed\Unity.Entities.dll</HintPath>
+    </Reference>
+    <Reference Include="Unity.Mathematics">
+      <HintPath>X:\Cities - Skylines II\Cities2_Data\Managed\Unity.Mathematics.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>X:\Cities - Skylines II\Cities2_Data\Managed\UnityEngine.CoreModule.dll</HintPath>
+    </Reference>
+    <Reference Include="Colossal.Core">
+      <HintPath>X:\Cities - Skylines II\Cities2_Data\Managed\Colossal.Core.dll</HintPath>
+    </Reference>
+    <Reference Include="Colossal.Logging">
+      <HintPath>X:\Cities - Skylines II\Cities2_Data\Managed\Colossal.Logging.dll</HintPath>
+    </Reference>
+    <Reference Include="Colossal.Mathematics">
+      <HintPath>X:\Cities - Skylines II\Cities2_Data\Managed\Colossal.Mathematics.dll</HintPath>
+    </Reference>
+    <Reference Include="netstandard">
+      <HintPath>X:\Cities - Skylines II\Cities2_Data\Managed\netstandard.dll</HintPath>
+    </Reference>
+    <Reference Include="Game">
+      <HintPath>X:\Cities - Skylines II\Cities2_Data\Managed\Game.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+</Project>

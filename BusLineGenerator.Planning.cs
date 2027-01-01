@@ -280,45 +280,6 @@ namespace AutoBusLines
         // Path search (edge-state A*) and cycle validation
         // ------------------------------------------------------------------
 
-        private class IntMinHeap
-        {
-            private struct Item { public int Id; public float Priority; }
-            private readonly List<Item> _items = new List<Item>();
-            public int Count { get { return _items.Count; } }
-
-            public void Enqueue(int id, float priority)
-            {
-                _items.Add(new Item { Id = id, Priority = priority });
-                int c = _items.Count - 1;
-                while (c > 0)
-                {
-                    int p = (c - 1) / 2;
-                    if (_items[c].Priority >= _items[p].Priority) break;
-                    var tmp = _items[c]; _items[c] = _items[p]; _items[p] = tmp;
-                    c = p;
-                }
-            }
-
-            public int Dequeue()
-            {
-                int result = _items[0].Id;
-                int last = _items.Count - 1;
-                _items[0] = _items[last];
-                _items.RemoveAt(last);
-                int p = 0;
-                while (true)
-                {
-                    int l = 2 * p + 1, r = 2 * p + 2, s = p;
-                    if (l < _items.Count && _items[l].Priority < _items[s].Priority) s = l;
-                    if (r < _items.Count && _items[r].Priority < _items[s].Priority) s = r;
-                    if (s == p) break;
-                    var tmp = _items[p]; _items[p] = _items[s]; _items[s] = tmp;
-                    p = s;
-                }
-                return result;
-            }
-        }
-
         private static long EdgeStateKey(DirectedRoadEdge e)
         {
             return ((long)e.EdgeEntity.Index << 32) ^ (uint)e.FromNode.Index;
@@ -366,7 +327,7 @@ namespace AutoBusLines
 
             var states = new List<SearchState>();
             var index = new Dictionary<long, int>();
-            var heap = new IntMinHeap();
+            var heap = new MinHeap<int>();
 
             void Relax(DirectedRoadEdge edge, float g, int prev)
             {

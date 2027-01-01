@@ -1,8 +1,11 @@
+using System.Runtime.CompilerServices;
 using Colossal.IO.AssetDatabase;
 using Colossal.Logging;
 using Game;
 using Game.Modding;
 using Game.SceneFlow;
+
+[assembly: InternalsVisibleTo("AutoBusLines.Tests")]
 
 namespace AutoBusLines
 {

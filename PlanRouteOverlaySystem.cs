@@ -463,7 +463,7 @@ namespace AutoBusLines
 
             var gScore = new Dictionary<Entity, float>();
             var parentEdge = new Dictionary<Entity, Entity>();
-            var openSet = new PriorityQueue();
+            var openSet = new MinHeap<Entity>();
             var closedSet = new HashSet<Entity>();
 
             gScore[startRoad] = 0f;
@@ -574,54 +574,6 @@ namespace AutoBusLines
                 stopB.Position - fwdB * handle,
                 stopB.Position
             ));
-        }
-
-        private class PriorityQueue
-        {
-            private readonly List<KeyValuePair<float, Entity>> m_Elements = new List<KeyValuePair<float, Entity>>();
-
-            public int Count => m_Elements.Count;
-
-            public void Enqueue(Entity item, float priority)
-            {
-                m_Elements.Add(new KeyValuePair<float, Entity>(priority, item));
-                int ci = m_Elements.Count - 1;
-                while (ci > 0)
-                {
-                    int pi = (ci - 1) / 2;
-                    if (m_Elements[ci].Key >= m_Elements[pi].Key)
-                        break;
-                    var tmp = m_Elements[ci];
-                    m_Elements[ci] = m_Elements[pi];
-                    m_Elements[pi] = tmp;
-                    ci = pi;
-                }
-            }
-
-            public Entity Dequeue()
-            {
-                int li = m_Elements.Count - 1;
-                var front = m_Elements[0];
-                m_Elements[0] = m_Elements[li];
-                m_Elements.RemoveAt(li);
-                --li;
-                int pi = 0;
-                while (true)
-                {
-                    int ci = pi * 2 + 1;
-                    if (ci > li) break;
-                    int rc = ci + 1;
-                    if (rc <= li && m_Elements[rc].Key < m_Elements[ci].Key)
-                        ci = rc;
-                    if (m_Elements[pi].Key <= m_Elements[ci].Key)
-                        break;
-                    var tmp = m_Elements[pi];
-                    m_Elements[pi] = m_Elements[ci];
-                    m_Elements[ci] = tmp;
-                    pi = ci;
-                }
-                return front.Value;
-            }
         }
 
         private static Bezier4x3 InvertCurve(Bezier4x3 b)

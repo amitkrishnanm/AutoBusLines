@@ -371,7 +371,7 @@ namespace AutoBusLines
         private bool TryPlaceAlternatingKerbStop(BlockSpan span, Entity roadEntity, float t,
                                                  float3 roadPos, float3 corridorTan,
                                                  int spanOrderInCorridor,
-                                                 List<CommittedStopInfo> committedStops,
+                                                 CommittedStopIndex committedStops,
                                                  List<Entity> candidatePrefabs,
                                                  ref Unity.Mathematics.Random rng,
                                                  float minSpacingCap,
@@ -551,53 +551,67 @@ namespace AutoBusLines
             BlockSpan span,
             float effectiveSpacing,
             float minCollisionSpacing,
-            List<CommittedStopInfo> committedStops)
+            CommittedStopIndex committedStops)
         {
-            if (committedStops == null || committedStops.Count == 0)
+            if (committedStops == null)
                 return false;
 
             float3 flatFwd = math.normalizesafe(new float3(forward.x, 0f, forward.z));
             float sameCorridorMinDist = math.max(minCollisionSpacing, effectiveSpacing * 0.65f);
             float oppositeCurbMinDist = math.max(45.0f, math.min(minCollisionSpacing, effectiveSpacing * 0.35f));
 
-            for (int k = 0; k < committedStops.Count; k++)
+            int cellRadius = math.max(1, (int)math.ceil(sameCorridorMinDist / CommittedStopIndex.CellSize));
+            int centerX = (int)math.floor(pos.x / CommittedStopIndex.CellSize);
+            int centerZ = (int)math.floor(pos.z / CommittedStopIndex.CellSize);
+
+            for (int dx = -cellRadius; dx <= cellRadius; dx++)
             {
-                var c = committedStops[k];
-                float3 cFwd = math.normalizesafe(new float3(c.Forward.x, 0f, c.Forward.z));
-                bool sameDirection = math.lengthsq(flatFwd) > 0.001f &&
-                                     math.lengthsq(cFwd) > 0.001f &&
-                                     math.dot(flatFwd, cFwd) > 0.3f;
-
-                float3 delta = pos - c.Position;
-                delta.y = 0f;
-                float dist = math.length(delta);
-
-                float requiredDist = (c.SpanId >= 0 && c.SpanId == span.SpanId)
-                    ? math.max(minCollisionSpacing, 45.0f)
-                    : oppositeCurbMinDist;
-
-                if (sameDirection)
+                for (int dz = -cellRadius; dz <= cellRadius; dz++)
                 {
-                    bool sameCorridor = span.CorridorIndex >= 0 && c.CorridorIndex == span.CorridorIndex;
-                    float lateralDist = math.length(delta - cFwd * math.dot(delta, cFwd));
-                    bool collinearSameCurb = lateralDist < 24.0f;
+                    var cell = committedStops.GetCell(centerX + dx, centerZ + dz);
+                    if (cell == null)
+                        continue;
 
-                    if (sameCorridor || collinearSameCurb)
+                    for (int k = 0; k < cell.Count; k++)
                     {
-                        requiredDist = math.max(requiredDist, sameCorridorMinDist);
-                    }
-                    else
-                    {
-                        requiredDist = math.max(requiredDist, minCollisionSpacing * 0.75f);
+                        var c = cell[k];
+                        float3 cFwd = math.normalizesafe(new float3(c.Forward.x, 0f, c.Forward.z));
+                        bool sameDirection = math.lengthsq(flatFwd) > 0.001f &&
+                                             math.lengthsq(cFwd) > 0.001f &&
+                                             math.dot(flatFwd, cFwd) > 0.3f;
+
+                        float3 delta = pos - c.Position;
+                        delta.y = 0f;
+                        float dist = math.length(delta);
+
+                        float requiredDist = (c.SpanId >= 0 && c.SpanId == span.SpanId)
+                            ? math.max(minCollisionSpacing, 45.0f)
+                            : oppositeCurbMinDist;
+
+                        if (sameDirection)
+                        {
+                            bool sameCorridor = span.CorridorIndex >= 0 && c.CorridorIndex == span.CorridorIndex;
+                            float lateralDist = math.length(delta - cFwd * math.dot(delta, cFwd));
+                            bool collinearSameCurb = lateralDist < 24.0f;
+
+                            if (sameCorridor || collinearSameCurb)
+                            {
+                                requiredDist = math.max(requiredDist, sameCorridorMinDist);
+                            }
+                            else
+                            {
+                                requiredDist = math.max(requiredDist, minCollisionSpacing * 0.75f);
+                            }
+                        }
+                        else if (span.CorridorIndex >= 0 && c.CorridorIndex == span.CorridorIndex)
+                        {
+                            requiredDist = math.max(requiredDist, math.clamp(effectiveSpacing * 0.35f, 45.0f, 120.0f));
+                        }
+
+                        if (dist < requiredDist)
+                            return true;
                     }
                 }
-                else if (span.CorridorIndex >= 0 && c.CorridorIndex == span.CorridorIndex)
-                {
-                    requiredDist = math.max(requiredDist, math.clamp(effectiveSpacing * 0.35f, 45.0f, 120.0f));
-                }
-
-                if (dist < requiredDist)
-                    return true;
             }
 
             return false;
@@ -3067,7 +3081,7 @@ namespace AutoBusLines
             bool planOnly,
             List<float3> exclusionPositions,
             Dictionary<Entity, List<PlacedStop>> existingStopsByRoad,
-            List<CommittedStopInfo> committedStops,
+            CommittedStopIndex committedStops,
             List<Entity> candidatePrefabs,
             Dictionary<Entity, int> placementCounts,
             ref Unity.Mathematics.Random rng,
@@ -3214,6 +3228,7 @@ namespace AutoBusLines
             StopDensityMode densityMode,
             int targetSpacing)
         {
+            _districtBoundsCache.Clear();
             if (_depotFinder == null) _depotFinder = World.GetOrCreateSystemManaged<DepotFinderSystem>();
             if (_roadScanner == null) _roadScanner = World.GetOrCreateSystemManaged<RoadNetworkScanner>();
             _depotFinder?.ScanNow();
@@ -3299,7 +3314,7 @@ namespace AutoBusLines
             log.Info($"[PlaceStopsOnly] Target District: '{districtName}', Matching Spans: {blockSpans.Count}, Effective Spacing: {effectiveSpacing:F0}m, Model: '{stopModel}'");
 
             var allExistingStops = DiscoverExistingBusStops(out var existingStopsByRoad, healErroneousOwner: true);
-            var committedStops = new List<CommittedStopInfo>();
+            var committedStops = new CommittedStopIndex();
 
             for (int e = 0; e < allExistingStops.Count; e++)
             {
@@ -3400,6 +3415,7 @@ namespace AutoBusLines
 
         public (int deletedCount, string districtName) ClearUnusedStops(Entity districtFilter)
         {
+            _districtBoundsCache.Clear();
             string districtName = ModLocalization.Status("AllCity", "All City");
             if (districtFilter != Entity.Null && EntityManager.Exists(districtFilter))
             {
@@ -3423,6 +3439,27 @@ namespace AutoBusLines
                     }
                 }
             }
+            if (_plannedTours != null)
+            {
+                for (int t = 0; t < _plannedTours.Count; t++)
+                {
+                    var tour = _plannedTours[t];
+                    if (tour == null) continue;
+                    for (int s = 0; s < tour.Count; s++)
+                    {
+                        if (tour[s].StopEntity != Entity.Null)
+                            plannedStopEntities.Add(tour[s].StopEntity);
+                    }
+                }
+            }
+            if (_virtualToRealEntityMap != null)
+            {
+                foreach (var realStop in _virtualToRealEntityMap.Values)
+                {
+                    if (realStop != Entity.Null)
+                        plannedStopEntities.Add(realStop);
+                }
+            }
 
             var stopQuery = GetEntityQuery(
                 ComponentType.ReadOnly<Game.Routes.TransportStop>(),
@@ -3430,8 +3467,7 @@ namespace AutoBusLines
                 ComponentType.Exclude<Game.Tools.Temp>()
             );
 
-            int deletedCount = 0;
-            var updatedRoads = new HashSet<Entity>();
+            var stopsToDelete = new List<PendingStopDeletion>();
             using (var stops = stopQuery.ToEntityArray(Allocator.Temp))
             {
                 for (int i = 0; i < stops.Length; i++)
@@ -3470,19 +3506,19 @@ namespace AutoBusLines
                             continue;
                     }
 
+                    Entity attachedRoad = Entity.Null;
+                    if (EntityManager.HasComponent<Game.Objects.Attached>(stopEntity))
+                    {
+                        attachedRoad = EntityManager.GetComponentData<Game.Objects.Attached>(stopEntity).m_Parent;
+                    }
+                    else if (EntityManager.HasComponent<Game.Common.Owner>(stopEntity))
+                    {
+                        attachedRoad = EntityManager.GetComponentData<Game.Common.Owner>(stopEntity).m_Owner;
+                    }
+
                     // Check district membership if filtered
                     if (districtFilter != Entity.Null)
                     {
-                        Entity attachedRoad = Entity.Null;
-                        if (EntityManager.HasComponent<Game.Objects.Attached>(stopEntity))
-                        {
-                            attachedRoad = EntityManager.GetComponentData<Game.Objects.Attached>(stopEntity).m_Parent;
-                        }
-                        else if (EntityManager.HasComponent<Game.Common.Owner>(stopEntity))
-                        {
-                            attachedRoad = EntityManager.GetComponentData<Game.Common.Owner>(stopEntity).m_Owner;
-                        }
-
                         bool inDist = false;
                         if (EntityManager.HasComponent<CurrentDistrict>(stopEntity))
                         {
@@ -3523,29 +3559,30 @@ namespace AutoBusLines
                         }
                     }
 
-                    if (EntityManager.HasComponent<Attached>(stopEntity))
+                    stopsToDelete.Add(new PendingStopDeletion
                     {
-                        var attachedRoad = EntityManager.GetComponentData<Attached>(stopEntity).m_Parent;
-                        if (attachedRoad != Entity.Null && EntityManager.Exists(attachedRoad) && EntityManager.HasBuffer<Game.Objects.SubObject>(attachedRoad))
-                        {
-                            var subObjects = EntityManager.GetBuffer<Game.Objects.SubObject>(attachedRoad);
-                            for (int s = subObjects.Length - 1; s >= 0; s--)
-                            {
-                                if (subObjects[s].m_SubObject == stopEntity)
-                                {
-                                    subObjects.RemoveAt(s);
-                                }
-                            }
-                            updatedRoads.Add(attachedRoad);
-                        }
-                    }
-
-                    if (!EntityManager.HasComponent<Deleted>(stopEntity))
-                        EntityManager.AddComponentData(stopEntity, default(Deleted));
-                    if (!EntityManager.HasComponent<Updated>(stopEntity))
-                        EntityManager.AddComponentData(stopEntity, default(Updated));
-                    deletedCount++;
+                        StopEntity = stopEntity,
+                        RoadEntity = attachedRoad
+                    });
                 }
+            }
+
+            if (stopsToDelete.Count > 24)
+            {
+                BeginStagedStopDeletion(
+                    stopsToDelete,
+                    clearDeadEndIcons: false,
+                    isClearUnused: true,
+                    districtName: districtName);
+                return (-stopsToDelete.Count, districtName);
+            }
+
+            int deletedCount = 0;
+            var updatedRoads = new HashSet<Entity>();
+            for (int i = 0; i < stopsToDelete.Count; i++)
+            {
+                DeleteStopAndDetachFromRoad(stopsToDelete[i], updatedRoads);
+                deletedCount++;
             }
 
             if (updatedRoads.Count > 0)

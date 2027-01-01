@@ -46,6 +46,10 @@
 		<None Remove="scratch\**" />
 		<EmbeddedResource Remove="scratch\**" />
 
+		<Compile Remove="Tests\**" />
+		<None Remove="Tests\**" />
+		<EmbeddedResource Remove="Tests\**" />
+
 	</ItemGroup>
 
 	<ItemGroup>

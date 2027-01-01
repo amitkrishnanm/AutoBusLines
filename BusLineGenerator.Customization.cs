@@ -384,6 +384,7 @@ namespace AutoBusLines
         /// </summary>
         public (int updatedCount, string districtName) ApplyBusTypeToExistingLines(Entity districtFilter, string vehicleSelection)
         {
+            _districtBoundsCache.Clear();
             string districtName = GetDistrictDisplayName(districtFilter);
             var selectedVehicles = new List<Entity>();
 
@@ -414,6 +415,7 @@ namespace AutoBusLines
         /// </summary>
         public (int updatedCount, string districtName) ApplyTicketPriceToExistingLines(Entity districtFilter, int ticketPrice)
         {
+            _districtBoundsCache.Clear();
             string districtName = GetDistrictDisplayName(districtFilter);
             if (!TryGetTicketPricePolicy(out Entity policyEntity, out int minPrice, out int maxPrice, out int gameDefault))
             {
